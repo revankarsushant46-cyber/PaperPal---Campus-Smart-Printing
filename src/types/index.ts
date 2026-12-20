@@ -1,0 +1,146 @@
+export type PrintType = 'bw' | 'color' | 'photo' | 'poster';
+export type PaperFormat = 'A4' | 'A3' | 'Letter';
+export type BindingType = 'none' | 'staple' | 'spiral';
+
+export interface Shop {
+  id: string;
+  name: string;
+  address: string;
+  distance: string; // e.g. "120m"
+  walkTime: string; // e.g. "2 min walk"
+  rating: number;
+  reviewCount: number;
+  image: string;
+  hasA3: boolean;
+  hasColor: boolean;
+  hasSpiral: boolean;
+  hasLamination: boolean;
+  hasPhotoPaper: boolean;
+  pricePerPageBw: number; // e.g. 1.5
+  pricePerPageColor: number; // e.g. 8.0
+  bulkPhotocopyPrice: number; // e.g. 0.75
+  queueLength: number; // live number of jobs
+  isHighTraffic: boolean;
+  specialistFor?: PrintType[]; // print types where this shop has "Specialist" badge
+  specialties: string[];
+  openHours: string;
+  isStarred?: boolean;
+  rackCount: number;
+  featured?: boolean;
+  phone: string;
+  whatsapp: string;
+  mapsQuery: string;
+}
+
+export interface UserProfile {
+  name: string;
+  phone: string;
+  email: string;
+  rollNumber: string;
+  hostelRoom: string;
+  hasRegisteredShop?: boolean;
+  registeredShopId?: string;
+}
+
+export interface PrintPreferences {
+  printType: PrintType;
+  format: PaperFormat;
+  binding: BindingType;
+  copies: number;
+  pageCount: number;
+  isBulkMode: boolean; // "Print 1, Xerox 5" logic
+  isSensitive: boolean; // Privacy envelope + OTP flow
+}
+
+export interface PreFlightIssue {
+  type: 'typo' | 'margin' | 'blank_page' | 'low_res' | 'color_overflow';
+  severity: 'warning' | 'error' | 'info';
+  pageNumber?: number;
+  title: string;
+  description: string;
+  suggestedFix: string;
+}
+
+export interface PreFlightReport {
+  passed: boolean;
+  scannedAt: string;
+  pageCount: number;
+  detectedCoverTitle?: string;
+  issues: PreFlightIssue[];
+  resolutionDpi: number;
+  hasBleed: boolean;
+  autoNormalized: boolean;
+}
+
+export interface UploadedDoc {
+  id: string;
+  name: string;
+  size: string;
+  fileType: string;
+  pageCount: number;
+  previewUrl?: string;
+  rotation: number; // 0, 90, 180, 270
+  croppedBorders: boolean;
+  excludedPages: number[];
+  preflight?: PreFlightReport;
+}
+
+export type OrderStatus = 'queued' | 'free_edit_hold' | 'printing' | 'ready' | 'delivered' | 'cancelled';
+
+export interface Order {
+  id: string;
+  orderNumber: string;
+  shopId: string;
+  shopName: string;
+  shopAddress: string;
+  userEmail: string;
+  userName: string;
+  file: UploadedDoc;
+  preferences: PrintPreferences;
+  deliveryMethod: 'pickup' | 'quick_commerce';
+  deliveryFee: number;
+  subtotal: number;
+  bulkDiscount: number;
+  totalAmount: number;
+  status: OrderStatus;
+  pickupRackNumber?: string;
+  privacyEnvelope: boolean;
+  collectionOtp: string; // 4-digit dynamic OTP
+  createdAt: string;
+  estimatedReadyTime: string;
+  upiTransactionId?: string;
+  canCancel: boolean;
+  isReviewed?: boolean;
+  rating?: number;
+  reviewComment?: string;
+}
+
+export interface ShopReview {
+  id: string;
+  shopId: string;
+  orderId: string;
+  userName: string;
+  rating: number; // 1-5
+  comment?: string;
+  tags?: string[];
+  createdAt: string;
+}
+
+export type UserRole = 'student' | 'shop_owner';
+
+export interface SavedPreference {
+  id: string;
+  name: string;
+  preferences: PrintPreferences;
+  createdAt: string;
+}
+
+export interface PrintPreset {
+  id: string;
+  title: string;
+  badge: string;
+  description: string;
+  preferences: PrintPreferences;
+  iconName: string;
+  savingsHint: string;
+}

@@ -1,0 +1,379 @@
+import 'dotenv/config';
+import express, { Request, Response } from 'express';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { GoogleGenAI, Type } from '@google/genai';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const app = express();
+const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
+
+app.use(express.json({ limit: '10mb' }));
+
+// Server-side Gemini initialization as mandated by gemini-api skill
+let aiClient: GoogleGenAI | null = null;
+if (process.env.GEMINI_API_KEY) {
+  aiClient = new GoogleGenAI({
+    apiKey: process.env.GEMINI_API_KEY,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+}
+
+// In-memory shared state for orders and shop settlements
+let globalOrders: any[] = [
+  {
+    id: 'ord-101',
+    orderNumber: 'PP-8492',
+    shopId: 'shop-1',
+    shopName: 'Campus Xerox Point',
+    shopAddress: 'SAC Ground Floor, Next to Cafeteria',
+    userEmail: 'manjurevankar150277@gmail.com',
+    userName: 'Alex Verma',
+    file: {
+      id: 'doc-sample-1',
+      name: 'DSP_Lab_Report_Final.pdf',
+      size: '2.8 MB',
+      fileType: 'application/pdf',
+      pageCount: 16,
+      rotation: 0,
+      croppedBorders: false,
+      excludedPages: [],
+    },
+    preferences: {
+      printType: 'bw',
+      format: 'A4',
+      binding: 'staple',
+      copies: 1,
+      pageCount: 16,
+      isBulkMode: false,
+      isSensitive: false,
+    },
+    deliveryMethod: 'pickup',
+    deliveryFee: 0,
+    subtotal: 24.0,
+    bulkDiscount: 0,
+    totalAmount: 24.0,
+    status: 'printing',
+    pickupRackNumber: 'Rack #04',
+    privacyEnvelope: false,
+    collectionOtp: '7491',
+    createdAt: new Date(Date.now() - 6 * 60 * 1000).toISOString(),
+    estimatedReadyTime: 'In 3 mins',
+    upiTransactionId: 'UPI-98234871920',
+    canCancel: false,
+  },
+  {
+    id: 'ord-102',
+    orderNumber: 'PP-8493',
+    shopId: 'shop-1',
+    shopName: 'Campus Xerox Point',
+    shopAddress: 'SAC Ground Floor, Next to Cafeteria',
+    userEmail: 'priya.sharma@campus.edu',
+    userName: 'Priya Sharma',
+    file: {
+      id: 'doc-sample-2',
+      name: 'Aadhar_Card_and_Resume_Confidential.pdf',
+      size: '1.2 MB',
+      fileType: 'application/pdf',
+      pageCount: 3,
+      rotation: 0,
+      croppedBorders: true,
+      excludedPages: [],
+    },
+    preferences: {
+      printType: 'bw',
+      format: 'A4',
+      binding: 'none',
+      copies: 1,
+      pageCount: 3,
+      isBulkMode: false,
+      isSensitive: true,
+    },
+    deliveryMethod: 'pickup',
+    deliveryFee: 0,
+    subtotal: 4.5,
+    bulkDiscount: 0,
+    totalAmount: 4.5,
+    status: 'ready',
+    pickupRackNumber: 'Vault Tray #02',
+    privacyEnvelope: true,
+    collectionOtp: '4829',
+    createdAt: new Date(Date.now() - 18 * 60 * 1000).toISOString(),
+    estimatedReadyTime: 'Ready for Collection',
+    upiTransactionId: 'UPI-77192038192',
+    canCancel: false,
+  },
+];
+
+// Pre-flight check endpoint
+app.post('/api/preflight', async (req: Request, res: Response) => {
+  const { fileName, pageCount, simulateIssue } = req.body;
+
+  // If user requested simulated issues or standard test files
+  if (simulateIssue === 'margin_error' || fileName?.includes('Margin_Issue')) {
+    return res.json({
+      passed: false,
+      scannedAt: new Date().toISOString(),
+      pageCount: pageCount || 8,
+      detectedCoverTitle: 'Robotics Lab Manual & Kinematics',
+      resolutionDpi: 300,
+      hasBleed: false,
+      autoNormalized: true,
+      issues: [
+        {
+          type: 'margin',
+          severity: 'error',
+          pageNumber: 2,
+          title: 'Broken Margin on Page 2',
+          description: 'Left equation block exceeds the 12mm printable gutter margin and may clip during binding.',
+          suggestedFix: 'Use in-app "Auto-Fit Margins" or pause print queue without losing position.',
+        },
+      ],
+    });
+  }
+
+  if (simulateIssue === 'typo_warning' || fileName?.includes('v2') || fileName?.includes('Project_Report')) {
+    return res.json({
+      passed: false,
+      scannedAt: new Date().toISOString(),
+      pageCount: pageCount || 14,
+      detectedCoverTitle: 'Machine Learning Project Report',
+      resolutionDpi: 300,
+      hasBleed: true,
+      autoNormalized: true,
+      issues: [
+        {
+          type: 'typo',
+          severity: 'warning',
+          pageNumber: 1,
+          title: 'Possible Typo on Cover Page',
+          description: 'Cover subtitle contains "Deparment of Computor Science" (missing "t" in Department, "Computor" instead of Computer).',
+          suggestedFix: 'Pause queue to replace cover sheet or proceed to print as-is.',
+        },
+      ],
+    });
+  }
+
+  // If Gemini is available, attempt intelligent inspection
+  if (aiClient) {
+    try {
+      const prompt = `You are the PaperPal AI Pre-Flight print engine for college campus print shops.
+Analyze this print job preflight for:
+- File: "${fileName || 'Document.pdf'}"
+- Total Pages: ${pageCount || 10}
+
+Check common student printing flaws:
+1. Cover page title typos
+2. Edge clipping / narrow printable margins
+3. Blank trailing pages
+4. Low-res pixelated raster diagrams
+
+Return JSON matching the schema with issues or clean pass.`;
+
+      const response = await aiClient.models.generateContent({
+        model: 'gemini-3.8-flash',
+        contents: prompt,
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              passed: { type: Type.BOOLEAN },
+              detectedCoverTitle: { type: Type.STRING },
+              resolutionDpi: { type: Type.INTEGER },
+              hasBleed: { type: Type.BOOLEAN },
+              autoNormalized: { type: Type.BOOLEAN },
+              issues: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    type: { type: Type.STRING, description: "typo, margin, blank_page, or low_res" },
+                    severity: { type: Type.STRING, description: "warning or error" },
+                    pageNumber: { type: Type.INTEGER },
+                    title: { type: Type.STRING },
+                    description: { type: Type.STRING },
+                    suggestedFix: { type: Type.STRING },
+                  },
+                  required: ['type', 'severity', 'title', 'description', 'suggestedFix'],
+                },
+              },
+            },
+            required: ['passed', 'resolutionDpi', 'issues'],
+          },
+        },
+      });
+
+      const parsed = JSON.parse(response.text?.trim() || '{}');
+      return res.json({
+        scannedAt: new Date().toISOString(),
+        pageCount: pageCount || 1,
+        ...parsed,
+      });
+    } catch (err: any) {
+      console.warn('Gemini preflight error fallback:', err?.message);
+    }
+  }
+
+  // Default clean pass
+  return res.json({
+    passed: true,
+    scannedAt: new Date().toISOString(),
+    pageCount: pageCount || 4,
+    detectedCoverTitle: fileName?.replace(/\.[^/.]+$/, '').replace(/_/g, ' ') || 'Campus Document',
+    resolutionDpi: 300,
+    hasBleed: true,
+    autoNormalized: true,
+    issues: [],
+  });
+});
+
+// Orders API
+app.get('/api/orders', (_req: Request, res: Response) => {
+  res.json(globalOrders);
+});
+
+app.post('/api/orders', (req: Request, res: Response) => {
+  const newOrder = {
+    id: `ord-${Date.now()}`,
+    orderNumber: `PP-${Math.floor(1000 + Math.random() * 9000)}`,
+    createdAt: new Date().toISOString(),
+    estimatedReadyTime: 'In 4 mins',
+    canCancel: true,
+    ...req.body,
+  };
+  globalOrders.unshift(newOrder);
+  res.status(201).json(newOrder);
+});
+
+app.patch('/api/orders/:id', (req: Request, res: Response) => {
+  const { id } = req.params;
+  const orderIndex = globalOrders.findIndex((o) => o.id === id);
+  if (orderIndex === -1) {
+    return res.status(404).json({ error: 'Order not found' });
+  }
+
+  const updated = {
+    ...globalOrders[orderIndex],
+    ...req.body,
+  };
+
+  // If status is changed to printing or ready, canCancel is false
+  if (updated.status === 'printing' || updated.status === 'ready' || updated.status === 'delivered') {
+    updated.canCancel = false;
+  }
+
+  globalOrders[orderIndex] = updated;
+  res.json(updated);
+});
+
+app.post('/api/orders/:id/verify-otp', (req: Request, res: Response) => {
+  const { id } = req.params;
+  const { enteredOtp } = req.body;
+  const order = globalOrders.find((o) => o.id === id);
+
+  if (!order) {
+    return res.status(404).json({ error: 'Order not found' });
+  }
+
+  if (order.collectionOtp === enteredOtp?.trim()) {
+    order.status = 'ready';
+    order.otpVerifiedAt = new Date().toISOString();
+    return res.json({ success: true, message: 'OTP verified. Tamper-evident envelope released to student.' });
+  }
+
+  return res.status(400).json({ success: false, error: 'Incorrect 4-digit OTP. Ask student to check PaperPal app.' });
+});
+
+// Reviews API to enhance Specialist badge and discoverability
+let globalReviews: any[] = [];
+
+app.post('/api/shops/:id/reviews', (req: Request, res: Response) => {
+  const { id: shopId } = req.params;
+  const { orderId, userName, rating, comment, tags } = req.body;
+
+  const newReview = {
+    id: `rev-${Date.now()}`,
+    shopId,
+    orderId,
+    userName: userName || 'Student',
+    rating: Number(rating) || 5,
+    comment,
+    tags,
+    createdAt: new Date().toISOString(),
+  };
+
+  globalReviews.unshift(newReview);
+
+  // Update order status if orderId provided
+  if (orderId) {
+    const order = globalOrders.find((o) => o.id === orderId);
+    if (order) {
+      order.isReviewed = true;
+      order.rating = rating;
+      order.reviewComment = comment;
+    }
+  }
+
+  res.status(201).json({
+    success: true,
+    review: newReview,
+    message: 'Review saved and specialist score boosted.',
+  });
+});
+
+app.get('/api/shops/:id/reviews', (req: Request, res: Response) => {
+  const { id: shopId } = req.params;
+  const shopReviews = globalReviews.filter((r) => r.shopId === shopId);
+  res.json(shopReviews);
+});
+
+app.get('/api/settlement-summary', (_req: Request, res: Response) => {
+  const completedOrders = globalOrders.filter((o) => o.status !== 'cancelled');
+  const totalAmount = completedOrders.reduce((acc, curr) => acc + (curr.totalAmount || 0), 0);
+  const now = new Date();
+  const nextPayout = new Date(now);
+  nextPayout.setHours(23, 59, 59, 999);
+  const diffMs = nextPayout.getTime() - now.getTime();
+  const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
+  const diffMins = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
+
+  res.json({
+    totalConsolidated: totalAmount + 4280.0, // includes prior campus day transactions
+    orderCount: completedOrders.length + 38,
+    pendingEscrow: totalAmount,
+    nextPayoutCountdown: `${diffHours}h ${diffMins}m`,
+    payoutBank: 'State Bank of India (Campus Branch)',
+    payoutAccountLast4: '8812',
+    zeroWaitRackFill: '8 / 16 Racks Occupied',
+  });
+});
+
+// Setup Vite or static serving
+async function startServer() {
+  if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    app.use(express.static(path.join(__dirname, 'dist')));
+    app.get('*', (_req: Request, res: Response) => {
+      res.sendFile(path.join(__dirname, 'dist', 'index.html'));
+    });
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`PaperPal server running at http://0.0.0.0:${PORT}`);
+  });
+}
+
+startServer();

@@ -1,0 +1,8 @@
+{
+  "name": "Remix PaperPal - Campus Smart Printing",
+  "description": "Digitizing campus printing: zero-wait pickup, bulk-print pricing, AI pre-flight checks, privacy envelopes, and quick-commerce delivery.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
