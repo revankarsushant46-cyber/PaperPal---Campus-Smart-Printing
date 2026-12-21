@@ -1,7 +1,6 @@
 import React from 'react';
 import { Sparkles, FileCheck, Leaf, IndianRupee, ArrowRight, BookOpen, Layers, Award, Zap } from 'lucide-react';
 import { PrintPreferences, PrintPreset } from '../types';
-import paperCreaseImg from '../assets/images/paper_crease_texture_1790502350173.jpg';
 
 interface ImpactWidgetProps {
   onApplyPresetAndFindShop: (presetPrefs: PrintPreferences) => void;
@@ -88,139 +87,123 @@ export const ImpactWidget: React.FC<ImpactWidgetProps> = ({
   const getPresetIcon = (name: string) => {
     switch (name) {
       case 'book':
-        return <BookOpen className="w-4 h-4 text-black dark:text-cyan-300" />;
+        return <BookOpen className="w-4 h-4 text-teal-600 dark:text-teal-400" />;
       case 'layers':
-        return <Layers className="w-4 h-4 text-black dark:text-cyan-300" />;
+        return <Layers className="w-4 h-4 text-teal-600 dark:text-teal-400" />;
       case 'award':
-        return <Award className="w-4 h-4 text-black dark:text-cyan-300" />;
+        return <Award className="w-4 h-4 text-teal-600 dark:text-teal-400" />;
       case 'zap':
       default:
-        return <Zap className="w-4 h-4 text-black dark:text-cyan-300" />;
+        return <Zap className="w-4 h-4 text-teal-600 dark:text-teal-400" />;
     }
   };
 
   return (
-    <div className="space-y-4">
-      {/* AI Recommendations Banner: Popular Print Presets */}
-      <div className="relative overflow-hidden rounded-3xl border-2 border-black dark:border-cyan-800 bg-gradient-to-br from-[#d9f5f3] via-[#b6eae5] to-[#7be0d8] dark:from-[#0d1e22] dark:via-[#09171a] dark:to-[#050f11] p-4 sm:p-5 shadow-md">
-        {/* Authentic crumpled paper texture overlay strictly in background */}
-        <div
-          className="absolute inset-0 z-0 rounded-3xl opacity-40 dark:opacity-20 mix-blend-multiply dark:mix-blend-overlay pointer-events-none bg-cover bg-center bg-no-repeat"
-          style={{ backgroundImage: `url(${paperCreaseImg})` }}
-        />
-
-        {/* Foreground Content Layer */}
-        <div className="relative z-10">
-          <div className="flex items-center justify-between text-black dark:text-cyan-50 mb-3">
-            <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-xl bg-black text-[#48e0d8] flex items-center justify-center shadow-xs">
-                <Sparkles className="w-4 h-4 fill-[#48e0d8]" />
-              </div>
-              <div>
-                <h2 className="text-lg sm:text-xl font-extrabold font-baloo tracking-tight text-black dark:text-white leading-tight">
-                  AI Recommendations
-                </h2>
-                <p className="text-[11px] font-semibold text-slate-700 dark:text-cyan-200/80">
-                  Popular print presets used by campus students
-                </p>
-              </div>
+    <div className="space-y-6">
+      {/* Recommended Presets */}
+      <section className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101920] p-5 sm:p-6 shadow-xs">
+        <div className="flex items-center justify-between gap-3 mb-5 pb-4 border-b border-slate-100 dark:border-slate-800/80">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-teal-50 dark:bg-teal-950/60 border border-teal-200/80 dark:border-teal-800/70 flex items-center justify-center shrink-0">
+              <Sparkles className="w-4 h-4 text-teal-600 dark:text-teal-400" />
             </div>
-            <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-black text-[#48e0d8] uppercase tracking-wider border border-black/20">
-              Student Presets
-            </span>
-          </div>
-
-          {/* 4 Preset Cards Grid - Solid 100% opaque cards so paper texture stays behind in background */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {STUDENT_PRINT_PRESETS.map((preset) => (
-              <div
-                key={preset.id}
-                className="p-3 rounded-2xl bg-white dark:bg-[#0c1f24] border-2 border-black dark:border-cyan-700/80 shadow-xs hover:border-[#48e0d8] dark:hover:border-[#48e0d8] transition-all flex flex-col justify-between"
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-1.5 mb-1">
-                    <div className="flex items-center gap-1.5">
-                      <div className="w-6 h-6 rounded-lg bg-[#48e0d8]/30 dark:bg-cyan-950 flex items-center justify-center border border-black/10 dark:border-cyan-700 shrink-0">
-                        {getPresetIcon(preset.iconName)}
-                      </div>
-                      <h3 className="text-xs sm:text-sm font-extrabold font-baloo text-black dark:text-white leading-snug">
-                        {preset.title}
-                      </h3>
-                    </div>
-                    <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded-full bg-[#48e0d8] text-black border border-black/40 shrink-0 font-baloo">
-                      {preset.badge}
-                    </span>
-                  </div>
-
-                  <p className="text-[11px] font-bold text-slate-800 dark:text-cyan-100">
-                    {preset.description}
-                  </p>
-                  <p className="text-[10px] text-teal-800 dark:text-cyan-300/80 mt-0.5">
-                    ★ {preset.savingsHint}
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => onApplyPresetAndFindShop(preset.preferences)}
-                  className="mt-2.5 w-full py-2 px-3 rounded-xl bg-[#48e0d8] hover:bg-[#3cd0c8] text-black font-extrabold text-[11px] uppercase tracking-wider border border-black flex items-center justify-center gap-1.5 cursor-pointer font-baloo transition-transform active:scale-95 shadow-2xs"
-                >
-                  <span>Apply & Find Shop</span>
-                  <ArrowRight className="w-3 h-3 stroke-[3]" />
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Campus Sustainability & Bulk Impact Card */}
-      <div className="rounded-3xl border-2 border-black dark:border-cyan-800/70 bg-white dark:bg-[#0c181b] p-4 shadow-sm text-black dark:text-cyan-50">
-        <div className="flex items-center justify-between mb-2">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-black dark:text-white uppercase tracking-wider">
-            <Leaf className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            <span>Your Sustainability Impact</span>
-          </div>
-          <span className="text-[11px] font-semibold text-slate-500 dark:text-cyan-300/60">Academic Year</span>
-        </div>
-
-        <div className="grid grid-cols-3 gap-2 text-center">
-          <div className="p-2.5 rounded-xl bg-[#f0f9f8] dark:bg-[#081a1d] border border-black/10 dark:border-cyan-900/60">
-            <div className="text-base sm:text-lg font-black text-black dark:text-white font-baloo tabular-nums">
-              {pagesSaved}
-            </div>
-            <div className="text-[10px] font-semibold text-slate-600 dark:text-cyan-200 mt-0.5">
-              Pages Saved
+            <div>
+              <h2 className="text-lg font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
+                AI Recommendations
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Popular print presets used by campus students
+              </p>
             </div>
           </div>
-
-          <div className="p-2.5 rounded-xl bg-[#f0f9f8] dark:bg-[#081a1d] border border-black/10 dark:border-cyan-900/60">
-            <div className="text-base sm:text-lg font-black text-teal-800 dark:text-[#48e0d8] font-baloo flex items-center justify-center tabular-nums">
-              <IndianRupee className="w-3.5 h-3.5" />
-              <span>{rupeesSaved}</span>
-            </div>
-            <div className="text-[10px] font-semibold text-slate-600 dark:text-cyan-200 mt-0.5">
-              Saved via Bulk
-            </div>
-          </div>
-
-          <div className="p-2.5 rounded-xl bg-[#f0f9f8] dark:bg-[#081a1d] border border-black/10 dark:border-cyan-900/60">
-            <div className="text-base sm:text-lg font-black text-emerald-700 dark:text-emerald-400 font-baloo tabular-nums">
-              0.42
-            </div>
-            <div className="text-[10px] font-semibold text-slate-600 dark:text-cyan-200 mt-0.5">
-              Trees Preserved
-            </div>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 mt-2.5 text-[11px] text-slate-600 dark:text-cyan-200/90 bg-slate-50 dark:bg-[#08171a] p-2 rounded-xl border border-slate-100 dark:border-cyan-900/40">
-          <FileCheck className="w-3.5 h-3.5 text-teal-600 dark:text-[#48e0d8] shrink-0" />
-          <span>
-            AI pre-flight catches errors before printing, eliminating wasted ink and paper re-runs.
+          <span className="text-xs font-medium text-slate-500 dark:text-slate-400 shrink-0 hidden sm:inline">
+            Quick presets
           </span>
         </div>
-      </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {STUDENT_PRINT_PRESETS.map((preset) => (
+            <div
+              key={preset.id}
+              className="p-4 rounded-md bg-slate-50/70 dark:bg-slate-900/50 border border-slate-200/80 dark:border-slate-800 hover:border-teal-300 dark:hover:border-teal-700/80 transition-colors flex flex-col justify-between gap-4"
+            >
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    {getPresetIcon(preset.iconName)}
+                    <h3 className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                      {preset.title}
+                    </h3>
+                  </div>
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  {preset.description}
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {preset.badge} · {preset.savingsHint}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onApplyPresetAndFindShop(preset.preferences)}
+                className="w-full py-2 px-3 rounded-lg bg-white dark:bg-slate-800 hover:bg-teal-600 hover:text-white dark:hover:bg-teal-500 dark:hover:text-slate-950 text-slate-800 dark:text-slate-100 font-semibold text-xs border border-slate-200 dark:border-slate-700 hover:border-teal-600 dark:hover:border-teal-500 flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+              >
+                <span>Apply & Find Shop</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Sustainability Impact */}
+      <section className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101920] p-5 sm:p-6 shadow-xs">
+        <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+            <Leaf className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+            <span>Your Sustainability Impact</span>
+          </div>
+          <span className="text-xs text-slate-500 dark:text-slate-400">Academic year</span>
+        </div>
+
+        <div className="grid grid-cols-3 gap-4 py-3 border-y border-slate-100 dark:border-slate-800/80">
+          <div>
+            <div className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
+              {pagesSaved}
+            </div>
+            <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Pages saved
+            </div>
+          </div>
+
+          <div className="border-x border-slate-100 dark:border-slate-800/80 px-4">
+            <div className="text-2xl font-bold text-teal-700 dark:text-teal-400 flex items-center tabular-nums">
+              <IndianRupee className="w-4 h-4 mr-0.5" />
+              <span>{rupeesSaved}</span>
+            </div>
+            <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Saved via bulk
+            </div>
+          </div>
+
+          <div className="pl-2">
+            <div className="text-2xl font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
+              0.42
+            </div>
+            <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Trees preserved
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2.5 mt-4 text-xs text-slate-500 dark:text-slate-400">
+          <FileCheck className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
+          <span>
+            AI pre-flight catches layout errors before printing, eliminating wasted ink and paper re-runs.
+          </span>
+        </div>
+      </section>
     </div>
   );
 };

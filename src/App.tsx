@@ -30,7 +30,13 @@ import { Search, Crown, ArrowRight, ShieldCheck, Zap } from 'lucide-react';
 
 export default function App() {
   // Navigation / View State
-  const [showSplash, setShowSplash] = useState(true);
+  const [showSplash, setShowSplash] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('autostart') === '1') return false;
+    }
+    return true;
+  });
   const [showRoleModal, setShowRoleModal] = useState(false);
   const [currentRole, setCurrentRole] = useState<UserRole>('student');
 
@@ -442,7 +448,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-[#f0f4f3] dark:bg-[#060e10] text-[#0a0a0a] dark:text-[#f1f7f9] flex flex-col font-sans transition-colors duration-200 pb-16 sm:pb-20">
+    <div className="min-h-screen w-full overflow-x-hidden bg-[#f4f7f8] dark:bg-[#0a1116] text-slate-900 dark:text-slate-100 flex flex-col font-sans transition-colors duration-200">
       {/* Top Header */}
       <Header
         currentRole={currentRole}
@@ -478,20 +484,19 @@ export default function App() {
         onToggleTheme={toggleTheme}
       />
 
-      {/* Main Content Area */}
-      <main className="flex-1 w-full max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-8 overflow-x-hidden">
+      {/* Main Content Area — Full Viewport Width */}
+      <main className="flex-1 w-full px-4 sm:px-6 lg:px-8 pt-22 pb-6 lg:pt-24 lg:pb-8">
         {/* Role View 1: Shop Owner OS Dashboard (Screen 8) */}
         {currentRole === 'shop_owner' ? (
           <ShopOwnerDashboard onBackToStudent={() => setCurrentRole('student')} />
         ) : (
           /* Role View 2: Student Application Flows */
-          <div className="w-full max-w-full overflow-x-hidden">
+          <div className="w-full">
             {/* Screen 1: Home View */}
             {activeScreen === 'home' && (
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 xl:gap-8 items-start">
                 {/* Left 7 Columns: Hero Preferences Card + Impact Widget */}
-                <div className="lg:col-span-7 space-y-5 sm:space-y-6">
-                  {/* Hero Card with Save Preference button next to Find Shop */}
+                <div className="lg:col-span-7 space-y-6">
                   <HeroPreferencesCard
                     preferences={preferences}
                     onChangePreferences={setPreferences}
@@ -503,7 +508,6 @@ export default function App() {
                     userName={userProfile.name.split(' ')[0]}
                   />
 
-                  {/* AI Recommendations for Student Print Presets & SDG 12 Impact Widget */}
                   <ImpactWidget
                     onApplyPresetAndFindShop={handleApplyPresetAndFindShop}
                     pagesSaved={148}
@@ -511,28 +515,33 @@ export default function App() {
                   />
                 </div>
 
-                {/* Right 5 Columns: Search results & Featured campus shops column */}
-                <div className="lg:col-span-5 space-y-4">
-                  <div className="bg-white dark:bg-[#0c181b] rounded-3xl border-2 border-black dark:border-cyan-800/80 p-4 sm:p-5 shadow-sm text-black dark:text-cyan-50">
-                    {/* Top Row: "Search results", Crown icon, Search button */}
-                    <div className="flex items-center justify-between gap-2 mb-3">
-                      <div className="flex items-center gap-1.5">
-                        <h2 className="text-lg sm:text-xl font-extrabold font-baloo text-black dark:text-white">
-                          Search results
-                        </h2>
-                        <Crown className="w-4 h-4 text-amber-500 fill-amber-400" />
+                {/* Right 5 Columns: Featured campus shops */}
+                <div className="lg:col-span-5 space-y-6">
+                  <section className="bg-white dark:bg-[#101920] rounded-lg border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-xs">
+                    <div className="flex items-center justify-between gap-3 mb-5 pb-4 border-b border-slate-100 dark:border-slate-800/80">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h2 className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">
+                            Campus Print Hubs
+                          </h2>
+                          <Crown className="w-4 h-4 text-amber-500 shrink-0" />
+                        </div>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                          Live queue estimates & verified hardware
+                        </p>
                       </div>
 
                       <button
+                        type="button"
                         onClick={() => handleDirectSearch('all')}
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border-2 border-black dark:border-cyan-700 bg-slate-50 dark:bg-[#08171a] hover:bg-slate-100 dark:hover:bg-[#0f2428] text-xs font-bold text-slate-800 dark:text-cyan-100 transition-colors cursor-pointer"
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                       >
                         <Search className="w-3.5 h-3.5" />
                         <span>Search</span>
                       </button>
                     </div>
 
-                    <div className="space-y-3">
+                    <div className="space-y-3.5">
                       {shops.slice(0, 3).map((shop) => (
                         <ShopCard
                           key={shop.id}
@@ -544,27 +553,28 @@ export default function App() {
                       ))}
                     </div>
 
-                    <div className="mt-4 pt-3 border-t border-black/10 dark:border-cyan-900/40 text-center">
+                    <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800/80 text-center">
                       <button
+                        type="button"
                         onClick={() => handleDirectSearch('all')}
-                        className="text-xs font-bold text-teal-800 dark:text-[#48e0d8] hover:text-black dark:hover:text-white flex items-center justify-center gap-1 mx-auto cursor-pointer"
+                        className="text-xs font-semibold text-teal-700 dark:text-teal-400 hover:text-teal-900 dark:hover:text-teal-300 inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                       >
                         <span>View all {shops.length} campus print hubs</span>
                         <ArrowRight className="w-3.5 h-3.5" />
                       </button>
                     </div>
-                  </div>
+                  </section>
 
                   {/* Campus Quick Trust Banner */}
-                  <div className="p-4 rounded-3xl bg-[#f0f9f8] dark:bg-[#081b1f] border-2 border-black/30 dark:border-cyan-800 flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-2xl bg-[#48e0d8] border-2 border-black flex items-center justify-center shrink-0">
-                      <Zap className="w-5 h-5 text-black" />
+                  <div className="p-5 rounded-lg bg-white dark:bg-[#101920] border border-slate-200 dark:border-slate-800 shadow-xs flex items-start gap-4">
+                    <div className="w-10 h-10 rounded-md bg-teal-50 dark:bg-teal-950/60 border border-teal-200/80 dark:border-teal-800/70 flex items-center justify-center shrink-0">
+                      <Zap className="w-5 h-5 text-teal-600 dark:text-teal-400" />
                     </div>
-                    <div className="text-xs text-slate-700 dark:text-cyan-100">
-                      <span className="font-extrabold text-black dark:text-white font-baloo block text-sm">
+                    <div className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                      <span className="font-semibold text-slate-900 dark:text-white block text-sm mb-0.5">
                         Zero-Wait Campus Racks
                       </span>
-                      Skip queue lines between lectures. Collect in 30 seconds from your assigned rack.
+                      Skip queue lines between lectures. Collect printed documents in 30 seconds from your assigned numbered rack.
                     </div>
                   </div>
                 </div>

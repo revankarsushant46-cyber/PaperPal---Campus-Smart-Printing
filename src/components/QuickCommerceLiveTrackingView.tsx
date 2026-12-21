@@ -1,27 +1,22 @@
 import React, { useState, useEffect } from 'react';
-import { Shop, PrintPreferences, UploadedDoc, Order } from '../types';
+import { Shop, Order } from '../types';
 import { PostOrderRatingModal } from './PostOrderRatingModal';
 import {
   Bike,
   MapPin,
-  Clock,
-  ShieldCheck,
   Phone,
   MessageSquare,
-  Star,
   CheckCircle2,
   Sparkles,
   Navigation,
   Copy,
   Check,
-  ChevronRight,
-  ArrowRight,
-  RotateCcw,
   Zap,
   Play,
   Pause,
-  Award,
-  AlertCircle
+  X,
+  ArrowLeft,
+  Star,
 } from 'lucide-react';
 
 interface QuickCommerceLiveTrackingViewProps {
@@ -69,7 +64,6 @@ export const QuickCommerceLiveTrackingView: React.FC<QuickCommerceLiveTrackingVi
   const [showReviewPrompt, setShowReviewPrompt] = useState<boolean>(false);
 
   // Define route waypoints for the SVG map (Shop -> Hostel)
-  // Waypoints: [x, y]
   const waypoints = [
     { x: 90, y: 270 }, // Shop (SAC Ground Floor)
     { x: 210, y: 270 }, // SAC Crossroad
@@ -81,7 +75,6 @@ export const QuickCommerceLiveTrackingView: React.FC<QuickCommerceLiveTrackingVi
 
   // Calculate current rider position based on progress (0% -> 100%)
   const getPointOnPath = (pct: number) => {
-    // Total segments = 5
     const segmentCount = waypoints.length - 1;
     const scaled = (pct / 100) * segmentCount;
     const segmentIdx = Math.min(Math.floor(scaled), segmentCount - 1);
@@ -93,7 +86,6 @@ export const QuickCommerceLiveTrackingView: React.FC<QuickCommerceLiveTrackingVi
     const x = p0.x + (p1.x - p0.x) * subPct;
     const y = p0.y + (p1.y - p0.y) * subPct;
 
-    // Angle of motion
     const angle = (Math.atan2(p1.y - p0.y, p1.x - p0.x) * 180) / Math.PI;
 
     return { x, y, angle };
@@ -118,7 +110,6 @@ export const QuickCommerceLiveTrackingView: React.FC<QuickCommerceLiveTrackingVi
           }
           return next;
         } else if (stage === 'printing') {
-          // Stay near shop
           return 5;
         } else if (stage === 'packed') {
           return 10;
@@ -132,7 +123,7 @@ export const QuickCommerceLiveTrackingView: React.FC<QuickCommerceLiveTrackingVi
     return () => clearInterval(interval);
   }, [isAutoPlaying, stage, order.id, onUpdateOrderStatus]);
 
-  // When stage reaches 'delivered', trigger review modal after 800ms
+  // When stage reaches 'delivered', trigger review modal after 700ms
   useEffect(() => {
     if (stage === 'delivered' && !order.isReviewed) {
       const timer = setTimeout(() => {
@@ -184,7 +175,6 @@ export const QuickCommerceLiveTrackingView: React.FC<QuickCommerceLiveTrackingVi
     setChatMessages((prev) => [...prev, userMsg]);
     setNewMessage('');
 
-    // Simulated quick rider reply
     setTimeout(() => {
       setChatMessages((prev) => [
         ...prev,
@@ -200,445 +190,428 @@ export const QuickCommerceLiveTrackingView: React.FC<QuickCommerceLiveTrackingVi
   };
 
   return (
-    <div className="space-y-4 max-w-3xl mx-auto select-none animate-in fade-in">
-      {/* Top Zomato/Swiggy Live Status Header */}
-      <div className="bg-gradient-to-r from-[#0c1e22] via-[#09282d] to-[#071a1d] text-white p-4 sm:p-5 rounded-3xl border-2 border-cyan-500/80 shadow-xl relative overflow-hidden">
-        {/* Subtle background glow */}
-        <div className="absolute top-0 right-0 w-64 h-64 bg-[#48e0d8]/10 rounded-full blur-3xl pointer-events-none" />
-
-        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-400/20 text-emerald-300 border border-emerald-400/40 text-[10px] font-black uppercase tracking-wider">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                <span>LIVE GPS TRACKING</span>
-              </span>
-              <span className="text-[11px] font-bold text-cyan-200/80">
-                Order #{order.orderNumber}
-              </span>
-            </div>
-
-            <h1 className="text-xl sm:text-2xl md:text-3xl font-black font-baloo text-white flex items-center gap-2">
-              {stage === 'delivered' ? (
-                <span className="text-emerald-300 flex items-center gap-2">
-                  <span>🎉 Order Delivered!</span>
-                </span>
-              ) : stage === 'arrived' ? (
-                <span className="text-amber-300 flex items-center gap-2">
-                  <span>🛵 Rider Arrived at Hostel Gate</span>
-                </span>
-              ) : (
-                <span>Arriving in {formatEta(secondsRemaining)}</span>
-              )}
-            </h1>
-
-            <p className="text-xs text-cyan-100/90 font-medium">
-              {stage === 'confirmed'
-                ? `Order accepted by ${shop.name}. Sending to print engine.`
-                : stage === 'printing'
-                ? `High-speed duplex laser printing underway (${order.file.name}).`
-                : stage === 'packed'
-                ? 'Print finished! Sealed in tamper envelope with security OTP.'
-                : stage === 'out_for_delivery'
-                ? 'Rider Rahul Sharma is riding on campus path towards Hostel Block B.'
-                : stage === 'arrived'
-                ? 'Rider Rahul is waiting at Hostel Gate 2. Share OTP to collect.'
-                : 'Documents delivered successfully! Thank you for using PaperPal.'}
-            </p>
-          </div>
-
-          {/* Quick OTP pill & stage status */}
-          <div className="bg-[#040e11]/80 backdrop-blur-md p-3 rounded-2xl border border-cyan-500/50 flex flex-col items-center sm:items-end justify-center shrink-0">
-            <span className="text-[10px] font-extrabold uppercase tracking-wider text-cyan-300">
-              Delivery Handover OTP
+    <div className="space-y-5 w-full select-none">
+      {/* Top Status Banner */}
+      <div className="bg-slate-900 dark:bg-[#0d161c] text-white p-5 sm:p-6 rounded-lg border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs">
+            <span className="font-semibold uppercase tracking-wider text-[#2dd4bf]">
+              Live GPS Tracking
             </span>
-            <div className="flex items-center gap-2 mt-0.5">
-              <span className="text-2xl font-black font-baloo tracking-widest text-[#48e0d8]">
-                {order.collectionOtp}
-              </span>
-              <button
-                type="button"
-                onClick={handleCopyOtp}
-                className="p-1 rounded-lg bg-cyan-950 text-cyan-200 hover:text-white border border-cyan-800 transition-colors"
-                title="Copy OTP"
-              >
-                {copiedOtp ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-              </button>
-            </div>
-            <span className="text-[9px] text-slate-400 mt-0.5">Share with rider only</span>
+            <span className="text-slate-600">·</span>
+            <span className="font-medium text-slate-400 tabular-nums">
+              Order #{order.orderNumber}
+            </span>
           </div>
+
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white tabular-nums">
+            {stage === 'delivered' ? (
+              <span className="text-emerald-400">Order Delivered</span>
+            ) : stage === 'arrived' ? (
+              <span className="text-amber-300">Rider Arrived at Hostel Gate</span>
+            ) : (
+              <span>Arriving in {formatEta(secondsRemaining)}</span>
+            )}
+          </h1>
+
+          <p className="text-xs sm:text-sm text-slate-400 max-w-2xl">
+            {stage === 'confirmed'
+              ? `Order accepted by ${shop.name}. Sending to print engine.`
+              : stage === 'printing'
+              ? `High-speed duplex laser printing underway (${order.file.name}).`
+              : stage === 'packed'
+              ? 'Print finished. Sealed in tamper envelope with security OTP.'
+              : stage === 'out_for_delivery'
+              ? 'Rider Rahul Sharma is riding on campus path towards Hostel Block B.'
+              : stage === 'arrived'
+              ? 'Rider Rahul is waiting at Hostel Gate 2. Share OTP to collect.'
+              : 'Documents delivered successfully. Thank you for using PaperPal.'}
+          </p>
         </div>
-      </div>
 
-      {/* Zomato/Swiggy Live Map Box */}
-      <div className="bg-white dark:bg-[#071619] rounded-3xl border-2 border-black dark:border-cyan-800/80 overflow-hidden shadow-lg relative">
-        {/* Map Top Floating Controls Bar */}
-        <div className="absolute top-3 left-3 right-3 z-20 flex items-center justify-between gap-2 pointer-events-none">
-          <div className="pointer-events-auto bg-white/90 dark:bg-[#061214]/90 backdrop-blur-md px-3 py-1.5 rounded-full border border-black/20 dark:border-cyan-700 text-xs font-bold text-slate-800 dark:text-cyan-100 flex items-center gap-2 shadow-md">
-            <Navigation className="w-3.5 h-3.5 text-teal-600 dark:text-[#48e0d8] animate-pulse" />
-            <span className="font-extrabold font-baloo">
-              {stage === 'delivered'
-                ? 'Delivered at Hostel B'
-                : stage === 'arrived'
-                ? 'Waiting at Hostel Gate 2'
-                : `${Math.round(450 * (1 - riderProgress / 100))}m away · Speed 22 km/h`}
+        {/* OTP Box */}
+        <div className="bg-slate-950/70 p-3.5 rounded-md border border-slate-700/80 flex flex-col items-center sm:items-end justify-center shrink-0">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            Delivery Handover OTP
+          </span>
+          <div className="flex items-center gap-2 mt-1">
+            <span className="text-2xl font-bold tracking-[0.2em] text-[#2dd4bf] tabular-nums">
+              {order.collectionOtp}
             </span>
-          </div>
-
-          <div className="pointer-events-auto flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setIsAutoPlaying(!isAutoPlaying)}
-              className="px-2.5 py-1.5 rounded-full bg-white/90 dark:bg-[#061214]/90 hover:bg-white text-xs font-bold border border-black/20 dark:border-cyan-700 text-black dark:text-white shadow-md flex items-center gap-1 cursor-pointer transition-all"
-              title={isAutoPlaying ? 'Pause live movement' : 'Play live movement'}
+              onClick={handleCopyOtp}
+              className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white border border-slate-700 transition-colors cursor-pointer"
+              title="Copy OTP"
+              aria-label="Copy OTP"
             >
-              {isAutoPlaying ? <Pause className="w-3 h-3 text-amber-500" /> : <Play className="w-3 h-3 text-emerald-500" />}
-              <span className="text-[11px]">{isAutoPlaying ? 'Pause' : 'Live'}</span>
+              {copiedOtp ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
             </button>
           </div>
-        </div>
-
-        {/* Live Vector SVG Map */}
-        <div className="w-full h-[280px] sm:h-[340px] bg-[#eef5f3] dark:bg-[#081b20] relative overflow-hidden">
-          <svg
-            viewBox="0 0 600 340"
-            className="w-full h-full object-cover"
-            xmlns="http://www.w3.org/2000/svg"
-          >
-            {/* Grid Pattern / Campus Lawns */}
-            <defs>
-              <pattern id="campusGrid" width="30" height="30" patternUnits="userSpaceOnUse">
-                <path d="M 30 0 L 0 0 0 30" fill="none" stroke="#d5e5e0" strokeWidth="0.8" className="dark:stroke-cyan-950/60" />
-              </pattern>
-              {/* Animated dash for delivery route */}
-              <linearGradient id="routeGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#14b8a6" />
-                <stop offset="100%" stopColor="#48e0d8" />
-              </linearGradient>
-            </defs>
-
-            {/* Background Grid */}
-            <rect width="600" height="340" fill="url(#campusGrid)" />
-
-            {/* Green Campus Lawns & Grounds */}
-            <rect x="40" y="40" width="130" height="150" rx="16" fill="#c6ebd9" className="dark:fill-[#0c2b28]/60" />
-            <text x="55" y="115" fontSize="10" fontWeight="bold" fill="#2d6a4f" className="dark:fill-teal-300/60 font-baloo">
-              Central Green Park
-            </text>
-
-            <rect x="240" y="200" width="100" height="100" rx="14" fill="#d8f3dc" className="dark:fill-[#092924]/60" />
-            <text x="250" y="250" fontSize="9" fontWeight="bold" fill="#2d6a4f" className="dark:fill-teal-300/60 font-baloo">
-              Cricket Field
-            </text>
-
-            <rect x="420" y="140" width="140" height="150" rx="16" fill="#c6ebd9" className="dark:fill-[#0c2b28]/60" />
-            <text x="440" y="215" fontSize="10" fontWeight="bold" fill="#2d6a4f" className="dark:fill-teal-300/60 font-baloo">
-              Hostel Quad Complex
-            </text>
-
-            {/* Campus Street / Road Network */}
-            <g stroke="#ffffff" strokeLinecap="round" strokeLinejoin="round" className="dark:stroke-[#102a31]">
-              {/* Broad Roads */}
-              <path d="M 40 270 L 560 270" strokeWidth="22" />
-              <path d="M 210 40 L 210 300" strokeWidth="22" />
-              <path d="M 40 170 L 560 170" strokeWidth="22" />
-              <path d="M 380 40 L 380 300" strokeWidth="22" />
-              <path d="M 40 85 L 560 85" strokeWidth="22" />
-            </g>
-
-            {/* Road Center Dotted Guide Lines */}
-            <g stroke="#cbd5e1" strokeWidth="1.8" strokeDasharray="6,6" className="dark:stroke-cyan-800/40">
-              <path d="M 40 270 L 560 270" />
-              <path d="M 210 40 L 210 300" />
-              <path d="M 40 170 L 560 170" />
-              <path d="M 380 40 L 380 300" />
-              <path d="M 40 85 L 560 85" />
-            </g>
-
-            {/* Street Names */}
-            <text x="90" y="260" fontSize="8" fontWeight="bold" fill="#64748b" className="dark:fill-cyan-400/50">
-              SAC AVENUE
-            </text>
-            <text x="215" y="140" fontSize="8" fontWeight="bold" fill="#64748b" className="dark:fill-cyan-400/50">
-              LIBRARY RD
-            </text>
-            <text x="385" y="120" fontSize="8" fontWeight="bold" fill="#64748b" className="dark:fill-cyan-400/50">
-              HOSTEL WAY
-            </text>
-
-            {/* Active Delivery Route Polyline */}
-            <path
-              d="M 90 270 L 210 270 L 210 170 L 380 170 L 380 85 L 530 85"
-              fill="none"
-              stroke="#0f766e"
-              strokeWidth="6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              opacity="0.3"
-            />
-            <path
-              d="M 90 270 L 210 270 L 210 170 L 380 170 L 380 85 L 530 85"
-              fill="none"
-              stroke="url(#routeGradient)"
-              strokeWidth="5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeDasharray="10,6"
-              className="animate-pulse"
-            />
-
-            {/* Shop Origin Pin: SAC Shop */}
-            <g transform="translate(90, 270)">
-              <circle r="16" fill="#0d1b1e" stroke="#48e0d8" strokeWidth="2.5" />
-              <text x="0" y="4" textAnchor="middle" fontSize="12" fill="#48e0d8">
-                🖨️
-              </text>
-              {/* Shop Label Tag */}
-              <g transform="translate(0, -22)">
-                <rect x="-45" y="-12" width="90" height="15" rx="7" fill="#0c181b" stroke="#000" strokeWidth="1" />
-                <text x="0" y="-2" textAnchor="middle" fontSize="8" fontWeight="bold" fill="#48e0d8" className="font-baloo">
-                  {shop.name.slice(0, 15)}
-                </text>
-              </g>
-            </g>
-
-            {/* Destination Pin: Hostel Block B */}
-            <g transform="translate(530, 85)">
-              {/* Pulsing ring around destination */}
-              <circle r="22" fill="#48e0d8" opacity="0.25" className="animate-ping" />
-              <circle r="16" fill="#e11d48" stroke="#ffffff" strokeWidth="2.5" />
-              <text x="0" y="4" textAnchor="middle" fontSize="11" fill="#ffffff">
-                🏠
-              </text>
-              {/* Destination Tag */}
-              <g transform="translate(0, 26)">
-                <rect x="-55" y="-10" width="110" height="16" rx="8" fill="#1e1e1e" stroke="#fff" strokeWidth="1" />
-                <text x="0" y="2" textAnchor="middle" fontSize="8" fontWeight="extrabold" fill="#ffffff" className="font-baloo">
-                  Hostel Block B (Alex)
-                </text>
-              </g>
-            </g>
-
-            {/* Live Moving Delivery Rider (Scooter + Helmet Icon) */}
-            <g transform={`translate(${riderPos.x}, ${riderPos.y})`}>
-              {/* Concentric radar wave rings */}
-              <circle r="20" fill="#48e0d8" opacity="0.3" className="animate-ping" />
-              <circle r="14" fill="#0c1f24" stroke="#48e0d8" strokeWidth="2.5" />
-
-              {/* Rider Scooter Symbol */}
-              <g transform={`rotate(${riderPos.angle > 90 || riderPos.angle < -90 ? 180 : 0})`}>
-                <text x="0" y="4" textAnchor="middle" fontSize="13">
-                  🛵
-                </text>
-              </g>
-
-              {/* Floating Rider Status Label */}
-              <g transform="translate(0, -22)">
-                <rect x="-44" y="-11" width="88" height="14" rx="7" fill="#0a0a0a" stroke="#48e0d8" strokeWidth="1" />
-                <text x="0" y="-1" textAnchor="middle" fontSize="8" fontWeight="black" fill="#ffffff" className="font-baloo">
-                  Rahul · 22 km/h
-                </text>
-              </g>
-            </g>
-          </svg>
-        </div>
-
-        {/* Live Delivery Stage Progress Bar (Zomato/Swiggy Stepper) */}
-        <div className="p-4 bg-slate-50 dark:bg-[#0a1b1f] border-t-2 border-black/10 dark:border-cyan-900/60">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {/* Step 1 */}
-            <div
-              onClick={() => handleStageChange('confirmed')}
-              className={`p-2 rounded-xl border text-left cursor-pointer transition-all ${
-                stage === 'confirmed'
-                  ? 'bg-black text-[#48e0d8] border-black dark:border-cyan-400 font-extrabold shadow-xs'
-                  : 'bg-white dark:bg-[#07171a] text-slate-700 dark:text-cyan-200 border-black/15 dark:border-cyan-800'
-              }`}
-            >
-              <div className="flex items-center gap-1.5 text-xs font-bold">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                <span>1. Confirmed</span>
-              </div>
-              <div className="text-[10px] text-slate-500 dark:text-cyan-300/70 truncate mt-0.5">
-                PDF verified in queue
-              </div>
-            </div>
-
-            {/* Step 2 */}
-            <div
-              onClick={() => handleStageChange('printing')}
-              className={`p-2 rounded-xl border text-left cursor-pointer transition-all ${
-                stage === 'printing'
-                  ? 'bg-black text-[#48e0d8] border-black dark:border-cyan-400 font-extrabold shadow-xs'
-                  : 'bg-white dark:bg-[#07171a] text-slate-700 dark:text-cyan-200 border-black/15 dark:border-cyan-800'
-              }`}
-            >
-              <div className="flex items-center gap-1.5 text-xs font-bold">
-                <Sparkles className="w-3.5 h-3.5 text-teal-400" />
-                <span>2. Printing</span>
-              </div>
-              <div className="text-[10px] text-slate-500 dark:text-cyan-300/70 truncate mt-0.5">
-                Laser printer running
-              </div>
-            </div>
-
-            {/* Step 3 */}
-            <div
-              onClick={() => handleStageChange('out_for_delivery')}
-              className={`p-2 rounded-xl border text-left cursor-pointer transition-all ${
-                stage === 'out_for_delivery'
-                  ? 'bg-black text-[#48e0d8] border-black dark:border-cyan-400 font-extrabold shadow-xs'
-                  : 'bg-white dark:bg-[#07171a] text-slate-700 dark:text-cyan-200 border-black/15 dark:border-cyan-800'
-              }`}
-            >
-              <div className="flex items-center gap-1.5 text-xs font-bold">
-                <Bike className="w-3.5 h-3.5 text-teal-400 animate-bounce" />
-                <span>3. On the Way</span>
-              </div>
-              <div className="text-[10px] text-slate-500 dark:text-cyan-300/70 truncate mt-0.5">
-                Rider en route to hostel
-              </div>
-            </div>
-
-            {/* Step 4 */}
-            <div
-              onClick={() => handleStageChange('arrived')}
-              className={`p-2 rounded-xl border text-left cursor-pointer transition-all ${
-                stage === 'arrived' || stage === 'delivered'
-                  ? 'bg-black text-[#48e0d8] border-black dark:border-cyan-400 font-extrabold shadow-xs'
-                  : 'bg-white dark:bg-[#07171a] text-slate-700 dark:text-cyan-200 border-black/15 dark:border-cyan-800'
-              }`}
-            >
-              <div className="flex items-center gap-1.5 text-xs font-bold">
-                <MapPin className="w-3.5 h-3.5 text-rose-500" />
-                <span>4. Arrived / Handover</span>
-              </div>
-              <div className="text-[10px] text-slate-500 dark:text-cyan-300/70 truncate mt-0.5">
-                {stage === 'delivered' ? 'Completed & Verified' : 'Waiting at Hostel Gate 2'}
-              </div>
-            </div>
-          </div>
+          <span className="text-[11px] text-slate-500 mt-0.5">Share with rider only</span>
         </div>
       </div>
 
-      {/* Delivery Partner (Rider) Profile Card - Swiggy/Zomato Style */}
-      <div className="bg-white dark:bg-[#0c181b] rounded-3xl border-2 border-black dark:border-cyan-800/80 p-4 sm:p-5 shadow-sm text-black dark:text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        {/* Left: Avatar & Rider Details */}
-        <div className="flex items-center gap-3">
-          <div className="relative">
-            <div className="w-13 h-13 rounded-2xl bg-gradient-to-tr from-teal-500 to-[#48e0d8] border-2 border-black text-black flex items-center justify-center font-black text-xl shadow-xs">
-              🛵
-            </div>
-            <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 border-2 border-white dark:border-black flex items-center justify-center text-[9px] text-white font-bold">
-              ✓
-            </span>
-          </div>
-
-          <div>
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <h3 className="text-base font-extrabold font-baloo leading-tight text-black dark:text-white">
-                Rahul Sharma
-              </h3>
-              <span className="px-2 py-0.2 rounded-md bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 text-[10px] font-black">
-                4.9 ★ (1,420 orders)
+      {/* Main Full-Width 12-Column Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Left: Live Vector Map */}
+        <div className="lg:col-span-7 bg-white dark:bg-[#101920] rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden relative">
+          {/* Map Top Floating Controls Bar */}
+          <div className="absolute top-3 left-3 right-3 z-20 flex items-center justify-between gap-2 pointer-events-none">
+            <div className="pointer-events-auto bg-white/95 dark:bg-[#0b1318]/95 backdrop-blur-md px-3 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-2 shadow-sm tabular-nums">
+              <Navigation className="w-3.5 h-3.5 text-teal-600 dark:text-[#2dd4bf]" />
+              <span>
+                {stage === 'delivered'
+                  ? 'Delivered at Hostel B'
+                  : stage === 'arrived'
+                  ? 'Waiting at Hostel Gate 2'
+                  : `${Math.round(450 * (1 - riderProgress / 100))}m away · 22 km/h`}
               </span>
             </div>
-            <p className="text-xs text-slate-500 dark:text-cyan-200/80 mt-0.5">
-              Campus Student Runner · Hero Electric Optima (KA-01-EQ-4921)
-            </p>
-            <p className="text-[11px] text-teal-800 dark:text-[#48e0d8] font-semibold mt-0.5">
-              🛡️ Vaccinated · ID Card Verified · Contactless Delivery
-            </p>
+
+            <div className="pointer-events-auto">
+              <button
+                type="button"
+                onClick={() => setIsAutoPlaying(!isAutoPlaying)}
+                className="px-3 py-1.5 rounded-md bg-white/95 dark:bg-[#0b1318]/95 hover:bg-white dark:hover:bg-slate-800 text-xs font-semibold border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white shadow-sm flex items-center gap-1.5 cursor-pointer transition-colors"
+                title={isAutoPlaying ? 'Pause live movement' : 'Play live movement'}
+              >
+                {isAutoPlaying ? <Pause className="w-3 h-3 text-amber-500" /> : <Play className="w-3 h-3 text-emerald-500" />}
+                <span>{isAutoPlaying ? 'Pause' : 'Live'}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Live Vector SVG Map */}
+          <div className="w-full h-[300px] sm:h-[380px] bg-[#edf3f1] dark:bg-[#0b141a] relative overflow-hidden">
+            <svg
+              viewBox="0 0 600 340"
+              className="w-full h-full object-cover"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <defs>
+                <pattern id="campusGrid" width="30" height="30" patternUnits="userSpaceOnUse">
+                  <path d="M 30 0 L 0 0 0 30" fill="none" stroke="#d5e5e0" strokeWidth="0.8" className="dark:stroke-slate-800/80" />
+                </pattern>
+                <linearGradient id="routeGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#0d9488" />
+                  <stop offset="100%" stopColor="#2dd4bf" />
+                </linearGradient>
+              </defs>
+
+              <rect width="600" height="340" fill="url(#campusGrid)" />
+
+              {/* Campus Lawns */}
+              <rect x="40" y="40" width="130" height="150" rx="14" fill="#cde8d8" className="dark:fill-[#0e2421]/70" />
+              <text x="55" y="115" fontSize="10" fontWeight="600" fill="#2d6a4f" className="dark:fill-teal-300/60">
+                Central Green Park
+              </text>
+
+              <rect x="240" y="200" width="100" height="100" rx="12" fill="#d9eedf" className="dark:fill-[#0c211e]/70" />
+              <text x="255" y="252" fontSize="9" fontWeight="600" fill="#2d6a4f" className="dark:fill-teal-300/60">
+                Cricket Field
+              </text>
+
+              <rect x="420" y="140" width="140" height="150" rx="14" fill="#cde8d8" className="dark:fill-[#0e2421]/70" />
+              <text x="438" y="215" fontSize="10" fontWeight="600" fill="#2d6a4f" className="dark:fill-teal-300/60">
+                Hostel Quad Complex
+              </text>
+
+              {/* Roads */}
+              <g stroke="#ffffff" strokeLinecap="round" strokeLinejoin="round" className="dark:stroke-[#16232c]">
+                <path d="M 40 270 L 560 270" strokeWidth="22" />
+                <path d="M 210 40 L 210 300" strokeWidth="22" />
+                <path d="M 40 170 L 560 170" strokeWidth="22" />
+                <path d="M 380 40 L 380 300" strokeWidth="22" />
+                <path d="M 40 85 L 560 85" strokeWidth="22" />
+              </g>
+
+              <g stroke="#cbd5e1" strokeWidth="1.5" strokeDasharray="6,6" className="dark:stroke-slate-700/70">
+                <path d="M 40 270 L 560 270" />
+                <path d="M 210 40 L 210 300" />
+                <path d="M 40 170 L 560 170" />
+                <path d="M 380 40 L 380 300" />
+                <path d="M 40 85 L 560 85" />
+              </g>
+
+              {/* Street Names */}
+              <text x="90" y="260" fontSize="8" fontWeight="600" fill="#64748b" className="dark:fill-slate-500">
+                SAC AVENUE
+              </text>
+              <text x="215" y="140" fontSize="8" fontWeight="600" fill="#64748b" className="dark:fill-slate-500">
+                LIBRARY RD
+              </text>
+              <text x="385" y="120" fontSize="8" fontWeight="600" fill="#64748b" className="dark:fill-slate-500">
+                HOSTEL WAY
+              </text>
+
+              {/* Route Polyline */}
+              <path
+                d="M 90 270 L 210 270 L 210 170 L 380 170 L 380 85 L 530 85"
+                fill="none"
+                stroke="#0f766e"
+                strokeWidth="6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                opacity="0.25"
+              />
+              <path
+                d="M 90 270 L 210 270 L 210 170 L 380 170 L 380 85 L 530 85"
+                fill="none"
+                stroke="url(#routeGradient)"
+                strokeWidth="4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeDasharray="10,6"
+              />
+
+              {/* Shop Origin Pin */}
+              <g transform="translate(90, 270)">
+                <circle r="14" fill="#0f172a" stroke="#2dd4bf" strokeWidth="2.5" />
+                <text x="0" y="4" textAnchor="middle" fontSize="11" fill="#2dd4bf">
+                  🖨️
+                </text>
+                <g transform="translate(0, -22)">
+                  <rect x="-46" y="-12" width="92" height="16" rx="6" fill="#0f172a" />
+                  <text x="0" y="-1" textAnchor="middle" fontSize="8" fontWeight="600" fill="#2dd4bf">
+                    {shop.name.slice(0, 15)}
+                  </text>
+                </g>
+              </g>
+
+              {/* Destination Pin */}
+              <g transform="translate(530, 85)">
+                <circle r="14" fill="#e11d48" stroke="#ffffff" strokeWidth="2.5" />
+                <text x="0" y="4" textAnchor="middle" fontSize="10" fill="#ffffff">
+                  🏠
+                </text>
+                <g transform="translate(0, 26)">
+                  <rect x="-56" y="-10" width="112" height="16" rx="6" fill="#0f172a" />
+                  <text x="0" y="1" textAnchor="middle" fontSize="8" fontWeight="600" fill="#ffffff">
+                    Hostel Block B (Alex)
+                  </text>
+                </g>
+              </g>
+
+              {/* Moving Delivery Rider */}
+              <g transform={`translate(${riderPos.x}, ${riderPos.y})`}>
+                <circle r="18" fill="#2dd4bf" opacity="0.2" />
+                <circle r="13" fill="#0f172a" stroke="#2dd4bf" strokeWidth="2.5" />
+                <g transform={`rotate(${riderPos.angle > 90 || riderPos.angle < -90 ? 180 : 0})`}>
+                  <text x="0" y="4" textAnchor="middle" fontSize="12">
+                    🛵
+                  </text>
+                </g>
+                <g transform="translate(0, -22)">
+                  <rect x="-44" y="-11" width="88" height="15" rx="6" fill="#0f172a" stroke="#2dd4bf" strokeWidth="1" />
+                  <text x="0" y="-1" textAnchor="middle" fontSize="8" fontWeight="600" fill="#ffffff">
+                    Rahul · 22 km/h
+                  </text>
+                </g>
+              </g>
+            </svg>
           </div>
         </div>
 
-        {/* Right: Call & Message Actions */}
-        <div className="flex items-center gap-2 self-start sm:self-auto">
-          <button
-            type="button"
-            onClick={() => setCallRiderModalOpen(true)}
-            className="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-[#071c20] hover:bg-slate-200 dark:hover:bg-[#122e35] text-slate-800 dark:text-cyan-100 border border-black/20 dark:border-cyan-700 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
-            title="Call rider via masked relay"
-          >
-            <Phone className="w-3.5 h-3.5 text-teal-600 dark:text-[#48e0d8]" />
-            <span>Call Rider</span>
-          </button>
+        {/* Right: Rider Profile, Stage Progress & Simulation Controls */}
+        <div className="lg:col-span-5 space-y-5">
+          {/* Delivery Partner (Rider) Profile Card */}
+          <div className="bg-white dark:bg-[#101920] rounded-lg border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+            <div className="flex items-start gap-3.5">
+              <div className="relative shrink-0">
+                <div className="w-12 h-12 rounded-md bg-teal-50 dark:bg-teal-500/15 border border-teal-200 dark:border-teal-400/30 flex items-center justify-center text-teal-700 dark:text-[#2dd4bf]">
+                  <Bike className="w-6 h-6" />
+                </div>
+                <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 border-2 border-white dark:border-[#101920] flex items-center justify-center text-[9px] text-white font-bold">
+                  ✓
+                </span>
+              </div>
 
-          <button
-            type="button"
-            onClick={() => setChatModalOpen(true)}
-            className="px-3.5 py-2 rounded-xl bg-[#48e0d8] text-black hover:bg-[#3cd0c8] border-2 border-black text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs font-baloo"
-            title="Message rider"
-          >
-            <MessageSquare className="w-3.5 h-3.5" />
-            <span>Message</span>
-          </button>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white leading-tight">
+                    Rahul Sharma
+                  </h3>
+                  <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
+                    <Star className="w-3 h-3 fill-current" />
+                    4.9 (1,420)
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Campus Student Runner · Hero Electric Optima (KA-01-EQ-4921)
+                </p>
+                <p className="text-[11px] text-teal-700 dark:text-[#2dd4bf] font-medium mt-1">
+                  ID Card Verified · Contactless Delivery
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setCallRiderModalOpen(true)}
+                className="py-2.5 rounded-md bg-slate-50 dark:bg-[#0b1318] hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                title="Call rider via masked relay"
+              >
+                <Phone className="w-3.5 h-3.5 text-teal-600 dark:text-[#2dd4bf]" />
+                <span>Call Rider</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setChatModalOpen(true)}
+                className="py-2.5 rounded-md bg-teal-600 dark:bg-[#2dd4bf] text-white dark:text-slate-950 hover:bg-teal-700 dark:hover:bg-teal-300 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                title="Message rider"
+              >
+                <MessageSquare className="w-3.5 h-3.5" />
+                <span>Message</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Delivery Stage Stepper */}
+          <div className="bg-white dark:bg-[#101920] rounded-lg border border-slate-200 dark:border-slate-800 p-5 space-y-3">
+            <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+              Delivery Progress
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => handleStageChange('confirmed')}
+                className={`p-3 rounded-md border text-left cursor-pointer transition-colors ${
+                  stage === 'confirmed'
+                    ? 'bg-slate-900 dark:bg-[#2dd4bf]/15 text-white dark:text-[#2dd4bf] border-slate-900 dark:border-[#2dd4bf]'
+                    : 'bg-slate-50 dark:bg-[#0b1318] text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-300'
+                }`}
+              >
+                <div className="flex items-center gap-1.5 text-xs font-semibold">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                  <span>1. Confirmed</span>
+                </div>
+                <div className={`text-[11px] truncate mt-0.5 ${stage === 'confirmed' ? 'text-slate-300 dark:text-teal-200/80' : 'text-slate-500 dark:text-slate-400'}`}>
+                  PDF verified in queue
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleStageChange('printing')}
+                className={`p-3 rounded-md border text-left cursor-pointer transition-colors ${
+                  stage === 'printing'
+                    ? 'bg-slate-900 dark:bg-[#2dd4bf]/15 text-white dark:text-[#2dd4bf] border-slate-900 dark:border-[#2dd4bf]'
+                    : 'bg-slate-50 dark:bg-[#0b1318] text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-300'
+                }`}
+              >
+                <div className="flex items-center gap-1.5 text-xs font-semibold">
+                  <Sparkles className="w-3.5 h-3.5 text-teal-500 shrink-0" />
+                  <span>2. Printing</span>
+                </div>
+                <div className={`text-[11px] truncate mt-0.5 ${stage === 'printing' ? 'text-slate-300 dark:text-teal-200/80' : 'text-slate-500 dark:text-slate-400'}`}>
+                  Laser printer running
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleStageChange('out_for_delivery')}
+                className={`p-3 rounded-md border text-left cursor-pointer transition-colors ${
+                  stage === 'out_for_delivery'
+                    ? 'bg-slate-900 dark:bg-[#2dd4bf]/15 text-white dark:text-[#2dd4bf] border-slate-900 dark:border-[#2dd4bf]'
+                    : 'bg-slate-50 dark:bg-[#0b1318] text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-300'
+                }`}
+              >
+                <div className="flex items-center gap-1.5 text-xs font-semibold">
+                  <Bike className="w-3.5 h-3.5 text-teal-500 shrink-0" />
+                  <span>3. On the Way</span>
+                </div>
+                <div className={`text-[11px] truncate mt-0.5 ${stage === 'out_for_delivery' ? 'text-slate-300 dark:text-teal-200/80' : 'text-slate-500 dark:text-slate-400'}`}>
+                  Rider en route to hostel
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleStageChange('arrived')}
+                className={`p-3 rounded-md border text-left cursor-pointer transition-colors ${
+                  stage === 'arrived' || stage === 'delivered'
+                    ? 'bg-slate-900 dark:bg-[#2dd4bf]/15 text-white dark:text-[#2dd4bf] border-slate-900 dark:border-[#2dd4bf]'
+                    : 'bg-slate-50 dark:bg-[#0b1318] text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-300'
+                }`}
+              >
+                <div className="flex items-center gap-1.5 text-xs font-semibold">
+                  <MapPin className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                  <span>4. Arrived</span>
+                </div>
+                <div className={`text-[11px] truncate mt-0.5 ${stage === 'arrived' || stage === 'delivered' ? 'text-slate-300 dark:text-teal-200/80' : 'text-slate-500 dark:text-slate-400'}`}>
+                  {stage === 'delivered' ? 'Completed & Verified' : 'Hostel Gate 2'}
+                </div>
+              </button>
+            </div>
+          </div>
+
+          {/* Simulation Shortcuts */}
+          <div className="bg-slate-50 dark:bg-[#0b1318] rounded-lg border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200">
+              <Zap className="w-3.5 h-3.5 text-teal-600 dark:text-[#2dd4bf]" />
+              <span>Simulation Shortcuts</span>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => handleStageChange('printing')}
+                className="px-3 py-1.5 text-xs font-medium rounded-lg bg-white dark:bg-[#101920] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-400 cursor-pointer transition-colors"
+              >
+                Start Printing
+              </button>
+              <button
+                type="button"
+                onClick={() => handleStageChange('out_for_delivery')}
+                className="px-3 py-1.5 text-xs font-medium rounded-lg bg-white dark:bg-[#101920] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-400 cursor-pointer transition-colors"
+              >
+                Out for Delivery
+              </button>
+              <button
+                type="button"
+                onClick={() => handleStageChange('arrived')}
+                className="px-3 py-1.5 text-xs font-medium rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-700/70 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-950/50 cursor-pointer transition-colors"
+              >
+                Arrived at Gate
+              </button>
+              <button
+                type="button"
+                onClick={() => handleStageChange('delivered')}
+                className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer transition-colors"
+              >
+                Mark Delivered & Review
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
-      {/* Quick Simulation Advancement Toolbar */}
-      <div className="bg-[#f0f9f8] dark:bg-[#091f24] rounded-2xl border-2 border-teal-500 dark:border-cyan-700 p-3.5 flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2">
-          <Zap className="w-4 h-4 text-teal-600 dark:text-[#48e0d8]" />
-          <span className="text-xs font-extrabold text-teal-950 dark:text-cyan-100 font-baloo">
-            Simulation Shortcuts:
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            type="button"
-            onClick={() => handleStageChange('printing')}
-            className="px-2.5 py-1 text-xs font-bold rounded-lg bg-white dark:bg-[#061517] border border-black/20 dark:border-cyan-800 text-slate-800 dark:text-cyan-200 hover:border-black cursor-pointer"
-          >
-            Start Printing
-          </button>
-          <button
-            type="button"
-            onClick={() => handleStageChange('out_for_delivery')}
-            className="px-2.5 py-1 text-xs font-bold rounded-lg bg-white dark:bg-[#061517] border border-black/20 dark:border-cyan-800 text-slate-800 dark:text-cyan-200 hover:border-black cursor-pointer"
-          >
-            Out for Delivery
-          </button>
-          <button
-            type="button"
-            onClick={() => handleStageChange('arrived')}
-            className="px-2.5 py-1 text-xs font-bold rounded-lg bg-amber-400 text-black border border-black hover:bg-amber-300 cursor-pointer"
-          >
-            Arrived at Gate
-          </button>
-          <button
-            type="button"
-            onClick={() => handleStageChange('delivered')}
-            className="px-3 py-1 text-xs font-black rounded-lg bg-emerald-500 text-white border border-black hover:bg-emerald-600 cursor-pointer shadow-xs"
-          >
-            ✓ Mark Delivered & Ask Review
-          </button>
-        </div>
-      </div>
-
-      {/* Review & Rating Section: Appears when order is delivered or when user clicks review */}
+      {/* Review & Rating Section */}
       {(stage === 'delivered' || showReviewPrompt || order.status === 'delivered') && (
-        <div className="mt-4 pt-2">
+        <div className="pt-2">
           {order.isReviewed ? (
-            <div className="p-4 sm:p-5 rounded-3xl bg-emerald-50 dark:bg-emerald-950/60 border-2 border-emerald-400 dark:border-emerald-700 flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-black text-[#48e0d8] flex items-center justify-center font-bold text-lg shrink-0">
-                ★
+            <div className="p-5 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/70 flex items-center gap-3.5">
+              <div className="w-10 h-10 rounded-md bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                <Star className="w-5 h-5 fill-current" />
               </div>
               <div className="text-xs text-emerald-950 dark:text-emerald-100">
-                <span className="font-extrabold font-baloo text-base text-emerald-900 dark:text-white block">
-                  You rated this experience {order.rating || 5}/5 Stars!
+                <span className="font-bold text-sm text-emerald-900 dark:text-white block">
+                  You rated this experience {order.rating || 5}/5 Stars
                 </span>
                 {order.reviewComment
                   ? `"${order.reviewComment}"`
-                  : 'Thank you for helping campus students discover verified printers and fast hostel runners!'}
+                  : 'Thank you for helping campus students discover verified printers and fast hostel runners.'}
               </div>
             </div>
           ) : (
-            <div className="space-y-2">
-              <div className="text-xs font-black uppercase tracking-wider text-teal-800 dark:text-[#48e0d8] flex items-center gap-1">
+            <div className="space-y-2.5">
+              <div className="text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-[#2dd4bf] flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>Rate Your Experience (Zomato/Swiggy Review Flow)</span>
+                <span>Rate Your Experience</span>
               </div>
               <PostOrderRatingModal
                 order={order}
@@ -655,38 +628,43 @@ export const QuickCommerceLiveTrackingView: React.FC<QuickCommerceLiveTrackingVi
 
       {/* Return to Dashboard Button */}
       {onCloseOrHome && (
-        <div className="text-center pt-3">
+        <div className="pt-2 flex justify-start">
           <button
             type="button"
             onClick={onCloseOrHome}
-            className="px-8 py-3 rounded-full bg-white dark:bg-[#0c1f24] hover:bg-slate-100 text-black dark:text-white border-2 border-black dark:border-cyan-700 text-xs font-bold uppercase tracking-wider cursor-pointer shadow-xs transition-colors"
+            className="px-5 py-2.5 rounded-md bg-white dark:bg-[#101920] hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 text-xs font-semibold cursor-pointer transition-colors flex items-center gap-1.5"
           >
-            ← Back to Student Dashboard
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Back to Student Dashboard</span>
           </button>
         </div>
       )}
 
       {/* Masked Call Dialog */}
       {callRiderModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-[#0c1f24] rounded-3xl border-2 border-black dark:border-cyan-500 max-w-sm w-full p-5 text-center shadow-2xl space-y-3">
-            <div className="w-14 h-14 rounded-2xl bg-emerald-500 text-white flex items-center justify-center mx-auto shadow-md">
-              <Phone className="w-7 h-7 animate-bounce" />
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-[#101920] rounded-lg border border-slate-200 dark:border-slate-800 max-w-sm w-full p-6 text-center shadow-2xl space-y-4">
+            <div className="w-12 h-12 rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 flex items-center justify-center mx-auto">
+              <Phone className="w-6 h-6" />
             </div>
-            <h3 className="text-lg font-extrabold font-baloo text-black dark:text-white">
-              Calling Rider Rahul Sharma...
-            </h3>
-            <p className="text-xs text-slate-600 dark:text-cyan-200">
-              Connecting via PaperPal Masked Privacy Number: <br />
-              <span className="font-mono font-bold text-black dark:text-white">+91 98450 12345 (Ext 8492)</span>
-            </p>
-            <div className="p-3 bg-slate-100 dark:bg-[#071619] rounded-xl text-[11px] text-slate-500 dark:text-cyan-300/80">
+            <div>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                Calling Rider Rahul Sharma
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                Connecting via PaperPal Masked Privacy Number
+              </p>
+              <p className="font-mono text-sm font-semibold text-slate-900 dark:text-white mt-1.5 tabular-nums">
+                +91 98450 12345 (Ext 8492)
+              </p>
+            </div>
+            <div className="p-3 bg-slate-50 dark:bg-[#0b1318] border border-slate-200 dark:border-slate-800 rounded-md text-[11px] text-slate-500 dark:text-slate-400">
               Your real mobile number is kept private to protect student privacy.
             </div>
             <button
               type="button"
               onClick={() => setCallRiderModalOpen(false)}
-              className="w-full py-2.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
+              className="w-full py-2.5 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold cursor-pointer transition-colors"
             >
               End Call
             </button>
@@ -696,19 +674,18 @@ export const QuickCommerceLiveTrackingView: React.FC<QuickCommerceLiveTrackingVi
 
       {/* In-App Direct Chat Dialog */}
       {chatModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-[#0c1f24] rounded-3xl border-2 border-black dark:border-cyan-500 max-w-md w-full p-4 sm:p-5 shadow-2xl flex flex-col h-[460px]">
-            <div className="flex items-center justify-between pb-3 border-b border-black/10 dark:border-cyan-800">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-[#48e0d8] text-black flex items-center justify-center font-bold text-xs">
-                  🛵
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-[#101920] rounded-lg border border-slate-200 dark:border-slate-800 max-w-md w-full p-5 shadow-2xl flex flex-col h-[460px]">
+            <div className="flex items-center justify-between pb-3.5 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-md bg-teal-50 dark:bg-teal-500/15 text-teal-700 dark:text-[#2dd4bf] border border-teal-200/80 dark:border-teal-400/30 flex items-center justify-center">
+                  <Bike className="w-4 h-4" />
                 </div>
                 <div>
-                  <h4 className="text-sm font-extrabold font-baloo text-black dark:text-white leading-tight">
+                  <h4 className="text-sm font-bold text-slate-900 dark:text-white leading-tight">
                     Chat with Rahul Sharma
                   </h4>
-                  <span className="text-[10px] text-emerald-500 font-bold flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                  <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
                     Online · 2 mins away
                   </span>
                 </div>
@@ -716,21 +693,22 @@ export const QuickCommerceLiveTrackingView: React.FC<QuickCommerceLiveTrackingVi
               <button
                 type="button"
                 onClick={() => setChatModalOpen(false)}
-                className="text-slate-400 hover:text-black dark:hover:text-white font-bold p-1 cursor-pointer"
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                aria-label="Close chat"
               >
-                ✕
+                <X className="w-4 h-4" />
               </button>
             </div>
 
             {/* Chat Body */}
-            <div className="flex-1 overflow-y-auto p-2 space-y-2 text-xs my-2">
+            <div className="flex-1 overflow-y-auto py-3 space-y-2.5 text-xs">
               {chatMessages.map((msg, i) => (
                 <div
                   key={i}
-                  className={`p-2.5 rounded-2xl max-w-[85%] ${
+                  className={`p-3 rounded-md max-w-[85%] leading-relaxed ${
                     msg.startsWith('You:')
-                      ? 'bg-black text-[#48e0d8] ml-auto rounded-tr-none'
-                      : 'bg-slate-100 dark:bg-[#071619] text-slate-800 dark:text-cyan-100 mr-auto rounded-tl-none border border-black/10 dark:border-cyan-800'
+                      ? 'bg-slate-900 dark:bg-[#2dd4bf] text-white dark:text-slate-950 ml-auto'
+                      : 'bg-slate-100 dark:bg-[#0b1318] text-slate-800 dark:text-slate-200 mr-auto border border-slate-200/80 dark:border-slate-800'
                   }`}
                 >
                   {msg}
@@ -739,13 +717,13 @@ export const QuickCommerceLiveTrackingView: React.FC<QuickCommerceLiveTrackingVi
             </div>
 
             {/* Quick response chips */}
-            <div className="flex gap-1.5 overflow-x-auto pb-2 text-[10px]">
+            <div className="flex gap-1.5 overflow-x-auto pb-2.5 text-[11px]">
               <button
                 type="button"
                 onClick={() => {
                   setChatMessages((p) => [...p, 'You: Coming down to hostel gate right now!']);
                 }}
-                className="px-2 py-1 rounded-full bg-slate-100 dark:bg-[#0e252a] text-slate-700 dark:text-cyan-200 border border-black/20 dark:border-cyan-700 hover:border-black whitespace-nowrap cursor-pointer"
+                className="px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-[#0b1318] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-slate-400 whitespace-nowrap cursor-pointer transition-colors"
               >
                 Coming down to gate!
               </button>
@@ -754,24 +732,24 @@ export const QuickCommerceLiveTrackingView: React.FC<QuickCommerceLiveTrackingVi
                 onClick={() => {
                   setChatMessages((p) => [...p, 'You: Please leave with reception security guard.']);
                 }}
-                className="px-2 py-1 rounded-full bg-slate-100 dark:bg-[#0e252a] text-slate-700 dark:text-cyan-200 border border-black/20 dark:border-cyan-700 hover:border-black whitespace-nowrap cursor-pointer"
+                className="px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-[#0b1318] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-slate-400 whitespace-nowrap cursor-pointer transition-colors"
               >
                 Leave at reception desk
               </button>
             </div>
 
             {/* Message Input */}
-            <form onSubmit={handleSendMessage} className="flex gap-2 pt-2 border-t border-black/10 dark:border-cyan-800">
+            <form onSubmit={handleSendMessage} className="flex gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
               <input
                 type="text"
                 value={newMessage}
                 onChange={(e) => setNewMessage(e.target.value)}
                 placeholder="Type instructions for rider..."
-                className="flex-1 px-3 py-2 text-xs bg-slate-50 dark:bg-[#07171a] text-black dark:text-white rounded-xl border border-black/30 dark:border-cyan-700 focus:outline-hidden"
+                className="flex-1 px-3 py-2 text-xs bg-slate-50 dark:bg-[#0b1318] text-slate-900 dark:text-white rounded-md border border-slate-200 dark:border-slate-700 focus:outline-hidden focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500"
               />
               <button
                 type="submit"
-                className="px-4 py-2 bg-[#48e0d8] text-black font-extrabold text-xs rounded-xl border border-black cursor-pointer font-baloo"
+                className="px-4 py-2 bg-teal-600 dark:bg-[#2dd4bf] hover:bg-teal-700 dark:hover:bg-teal-300 text-white dark:text-slate-950 font-semibold text-xs rounded-md cursor-pointer transition-colors"
               >
                 Send
               </button>

@@ -81,22 +81,23 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
-      <div className="relative w-full max-w-lg bg-white dark:bg-[#0c181b] rounded-3xl border-2 border-black dark:border-cyan-800/80 p-5 sm:p-7 shadow-2xl max-h-[90vh] overflow-y-auto text-black dark:text-cyan-50">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
+      <div className="relative w-full max-w-lg bg-white dark:bg-[#101920] rounded-lg border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-2xl max-h-[90vh] overflow-y-auto text-slate-900 dark:text-slate-100">
         {/* Header */}
-        <div className="flex items-start justify-between pb-3 border-b-2 border-black/10 dark:border-cyan-900/40 mb-4">
+        <div className="flex items-start justify-between pb-4 border-b border-slate-100 dark:border-slate-800 mb-5">
           <div>
-            <div className="text-[10px] font-extrabold text-teal-800 dark:text-[#48e0d8] uppercase tracking-wider">
+            <div className="text-[11px] font-semibold text-teal-700 dark:text-[#2dd4bf] uppercase tracking-wider">
               Step 1 of 4 · Print Configuration
             </div>
-            <h2 className="text-xl sm:text-2xl font-extrabold text-black dark:text-white font-baloo">
+            <h2 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white mt-0.5">
               Printing at: {shop.name}
             </h2>
-            <p className="text-xs text-slate-600 dark:text-cyan-200 mt-0.5">{shop.address}</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{shop.address}</p>
           </div>
           <button
             onClick={onClose}
-            className="w-8 h-8 rounded-full border-2 border-black dark:border-cyan-700 flex items-center justify-center hover:bg-slate-100 dark:hover:bg-cyan-950 text-black dark:text-white cursor-pointer"
+            className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-300 cursor-pointer transition-colors"
+            aria-label="Close"
           >
             <X className="w-4 h-4" />
           </button>
@@ -104,7 +105,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
 
         {/* Shop restriction note */}
         {(!shop.hasColor || !shop.hasA3) && (
-          <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 flex items-center gap-2 text-xs text-amber-900 dark:text-amber-200 mb-4">
+          <div className="p-3 rounded-md bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 flex items-center gap-2.5 text-xs text-amber-900 dark:text-amber-200 mb-4">
             <Info className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
             <span>
               Options adjusted to {shop.name}'s verified hardware capabilities.
@@ -112,13 +113,13 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
           </div>
         )}
 
-        <div className="space-y-4">
+        <div className="space-y-5">
           {/* Print Type */}
           <div>
-            <label className="block text-xs font-bold text-black dark:text-cyan-100 uppercase tracking-wider mb-1.5">
+            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-2">
               Select Print Type
             </label>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2.5">
               {printTypes.map((t) => {
                 const Icon = t.icon;
                 const isSelected = prefs.printType === t.id;
@@ -128,18 +129,18 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                     type="button"
                     disabled={t.disabled}
                     onClick={() => setPrefs({ ...prefs, printType: t.id })}
-                    className={`p-3 rounded-2xl border-2 transition-all text-left flex items-start gap-2.5 cursor-pointer ${
+                    className={`p-3 rounded-md border transition-all text-left flex items-start gap-2.5 ${
                       t.disabled
-                        ? 'opacity-40 bg-slate-100 dark:bg-zinc-800 border-slate-300 dark:border-zinc-700 cursor-not-allowed'
+                        ? 'opacity-45 bg-slate-50 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800 cursor-not-allowed'
                         : isSelected
-                        ? 'bg-[#48e0d8] text-black border-black font-extrabold shadow-xs'
-                        : 'bg-white dark:bg-[#0f2428] text-slate-900 dark:text-cyan-50 border-black dark:border-cyan-800 hover:bg-slate-50 dark:hover:bg-[#15343a]'
+                        ? 'bg-teal-50 dark:bg-teal-500/15 text-slate-900 dark:text-white border-teal-500 dark:border-[#2dd4bf] cursor-pointer'
+                        : 'bg-white dark:bg-[#0b1318] text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 cursor-pointer'
                     }`}
                   >
-                    <Icon className="w-5 h-5 shrink-0 stroke-[2.2] mt-0.5" />
+                    <Icon className={`w-4 h-4 shrink-0 mt-0.5 ${isSelected && !t.disabled ? 'text-teal-600 dark:text-[#2dd4bf]' : 'text-slate-400'}`} />
                     <div className="min-w-0">
-                      <div className="text-xs font-extrabold font-baloo leading-tight">{t.label}</div>
-                      <div className="text-[10px] text-slate-700 dark:text-cyan-200 truncate">
+                      <div className="text-xs font-semibold leading-tight">{t.label}</div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5 tabular-nums">
                         {t.disabled ? t.reason : t.sub}
                       </div>
                     </div>
@@ -151,22 +152,22 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
 
           {/* Format */}
           <div>
-            <label className="block text-xs font-bold text-black dark:text-cyan-100 uppercase tracking-wider mb-1.5">
+            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-2">
               Paper Format
             </label>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-3 gap-1.5 p-1 rounded-md bg-slate-100 dark:bg-[#0b1318] border border-slate-200/80 dark:border-slate-800">
               {formats.map((fmt) => (
                 <button
                   key={fmt.id}
                   type="button"
                   disabled={fmt.disabled}
                   onClick={() => setPrefs({ ...prefs, format: fmt.id })}
-                  className={`py-2 text-xs font-bold rounded-xl border-2 transition-all cursor-pointer ${
+                  className={`py-2 text-xs font-semibold rounded-lg transition-all ${
                     fmt.disabled
-                      ? 'opacity-35 bg-slate-100 dark:bg-zinc-800 border-slate-300 dark:border-zinc-700 cursor-not-allowed'
+                      ? 'opacity-40 text-slate-400 cursor-not-allowed'
                       : prefs.format === fmt.id
-                      ? 'bg-[#48e0d8] text-black border-black font-extrabold shadow-xs'
-                      : 'bg-white dark:bg-[#0f2428] text-slate-800 dark:text-cyan-100 border-black dark:border-cyan-800 hover:bg-slate-50 dark:hover:bg-[#15343a]'
+                      ? 'bg-white dark:bg-[#16222b] text-slate-900 dark:text-white shadow-xs cursor-pointer'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer'
                   }`}
                 >
                   {fmt.id} {fmt.disabled && '(N/A)'}
@@ -176,23 +177,23 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
           </div>
 
           {/* Copies & Binding in 2 columns */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             {/* Copies */}
-            <div className="p-3 rounded-2xl border-2 border-black dark:border-cyan-800/80 bg-slate-50 dark:bg-[#08181b]">
-              <label className="block text-[11px] font-bold text-black dark:text-cyan-100 uppercase tracking-wider mb-1.5">
+            <div className="p-3.5 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0b1318]">
+              <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">
                 Number of Copies
               </label>
-              <div className="flex items-center justify-between bg-white dark:bg-[#0b1c20] rounded-xl border border-black dark:border-cyan-700 p-1">
+              <div className="flex items-center justify-between bg-white dark:bg-[#101920] rounded-lg border border-slate-200 dark:border-slate-700 p-1">
                 <button
                   type="button"
                   onClick={() => setPrefs({ ...prefs, copies: Math.max(1, prefs.copies - 1) })}
                   disabled={prefs.copies <= 1}
-                  className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-slate-100 dark:hover:bg-cyan-950 text-black dark:text-white disabled:opacity-30 disabled:cursor-not-allowed font-bold"
+                  className="w-8 h-8 rounded-md flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
                   title="Decrease copies"
                 >
                   <Minus className="w-4 h-4" />
                 </button>
-                <div className="flex items-center justify-center gap-1">
+                <div className="flex items-center justify-center gap-1.5">
                   <input
                     type="number"
                     min="1"
@@ -202,17 +203,17 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                       const val = parseInt(e.target.value, 10);
                       setPrefs({ ...prefs, copies: isNaN(val) ? 1 : Math.max(1, Math.min(999, val)) });
                     }}
-                    className="w-14 text-center text-base font-extrabold font-baloo text-black dark:text-white focus:outline-hidden bg-slate-50 dark:bg-[#081518] rounded-lg py-0.5 border border-black/20 dark:border-cyan-800"
+                    className="w-12 text-center text-sm font-bold text-slate-900 dark:text-white focus:outline-hidden bg-slate-50 dark:bg-[#0b1318] rounded-md py-1 border border-slate-200 dark:border-slate-700 tabular-nums"
                     title="Type number of copies directly"
                   />
-                  <span className="text-xs font-semibold text-slate-500 dark:text-cyan-200">
+                  <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
                     {prefs.copies === 1 ? 'copy' : 'copies'}
                   </span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setPrefs({ ...prefs, copies: prefs.copies + 1 })}
-                  className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-slate-100 dark:hover:bg-cyan-950 text-black dark:text-white font-bold"
+                  className="w-8 h-8 rounded-md flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer"
                   title="Increase copies"
                 >
                   <Plus className="w-4 h-4" />
@@ -221,14 +222,14 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
             </div>
 
             {/* Binding */}
-            <div className="p-3 rounded-2xl border-2 border-black dark:border-cyan-800/80 bg-slate-50 dark:bg-[#08181b]">
-              <label className="block text-[11px] font-bold text-black dark:text-cyan-100 uppercase tracking-wider mb-1.5">
+            <div className="p-3.5 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0b1318]">
+              <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">
                 Binding Option
               </label>
               <select
                 value={prefs.binding}
                 onChange={(e) => setPrefs({ ...prefs, binding: e.target.value as BindingType })}
-                className="w-full bg-white dark:bg-[#0b1c20] text-black dark:text-cyan-50 text-xs font-bold py-2.5 px-3 rounded-xl border border-black dark:border-cyan-700 focus:outline-hidden"
+                className="w-full bg-white dark:bg-[#101920] text-slate-900 dark:text-slate-100 text-xs font-medium py-2.5 px-3 rounded-lg border border-slate-200 dark:border-slate-700 focus:outline-hidden focus:ring-2 focus:ring-teal-500/30"
               >
                 {bindings.map((b) => (
                   <option key={b.id} value={b.id} disabled={b.disabled}>
@@ -241,11 +242,11 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
         </div>
 
         {/* Action Button */}
-        <div className="mt-6 pt-4 border-t-2 border-black/10 dark:border-cyan-900/40 flex items-center justify-end gap-3">
+        <div className="mt-6 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2.5">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2.5 rounded-full border-2 border-black dark:border-cyan-700 text-xs font-bold text-slate-700 dark:text-cyan-200 hover:text-black dark:hover:text-white cursor-pointer"
+            className="px-4 py-2.5 rounded-md border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer transition-colors"
           >
             Cancel
           </button>
@@ -253,9 +254,9 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
           <button
             type="button"
             onClick={() => onSaveAndProceed(prefs)}
-            className="px-6 py-2.5 rounded-full bg-[#48e0d8] text-black font-extrabold text-xs uppercase tracking-wider border-2 border-black btn-press hover:bg-[#3cd0c8] flex items-center gap-1.5 cursor-pointer font-baloo shadow-xs"
+            className="px-5 py-2.5 rounded-md bg-teal-600 dark:bg-[#2dd4bf] hover:bg-teal-700 dark:hover:bg-teal-300 text-white dark:text-slate-950 font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
           >
-            <span>PROCEED TO UPLOAD</span>
+            <span>Proceed to Upload</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>
