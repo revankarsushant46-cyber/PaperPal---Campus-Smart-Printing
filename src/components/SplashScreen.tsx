@@ -23,7 +23,7 @@ import {
   Paperclip,
 } from 'lucide-react';
 import paperTextureImg from '../assets/images/paper_crease_texture_1790502350173.jpg';
-import origamiHeroImg from '../assets/images/origami_hero_accent_1797885435263.jpg';
+import origamiPrinterImg from '../assets/images/origami_printer_art_1797886168686.jpg';
 import { PolyPaperCanvas } from './PolyPaperCanvas';
 
 interface SplashScreenProps {
@@ -227,27 +227,35 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onStart, onSelectRol
         {/* 1. Full-Width Hero Split (Paper Left + Smooth Animated Low-Poly Right) */}
         <section className="w-full grid grid-cols-1 lg:grid-cols-12 items-stretch min-h-[calc(100vh-4rem)] border-b border-slate-900/10 dark:border-slate-800">
           {/* Left: Tactile Paper Editorial Copy + Minimalist Origami Fade Artwork */}
-          <div className="lg:col-span-7 relative flex flex-col justify-center px-6 sm:px-10 lg:px-14 xl:px-20 py-14 lg:py-20 paper-ruled overflow-hidden">
-            {/* Minimalist origami artwork positioned on the right gap, fading cleanly right -> left */}
+          <div className="lg:col-span-8 relative flex flex-col justify-center px-6 sm:px-10 lg:px-12 xl:px-16 py-14 lg:py-20 paper-ruled overflow-hidden">
+            {/* Minimalist origami-style printing machine framed cleanly in the right gap, fading right -> left */}
             <div
               aria-hidden="true"
-              className="pointer-events-none hidden sm:block absolute inset-y-0 right-0 w-[62%] lg:w-[58%] xl:w-[54%] z-0 overflow-hidden"
+              className="pointer-events-none hidden md:flex items-center justify-end absolute inset-y-0 right-0 w-[50%] lg:w-[49%] xl:w-[48%] z-0 overflow-hidden"
               style={{
-                maskImage: 'linear-gradient(to left, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.72) 48%, rgba(0,0,0,0) 100%)',
-                WebkitMaskImage: 'linear-gradient(to left, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.72) 48%, rgba(0,0,0,0) 100%)',
+                maskImage:
+                  'linear-gradient(to left, rgba(0,0,0,1) 0%, rgba(0,0,0,0.96) 36%, rgba(0,0,0,0.45) 68%, rgba(0,0,0,0) 98%)',
+                WebkitMaskImage:
+                  'linear-gradient(to left, rgba(0,0,0,1) 0%, rgba(0,0,0,0.96) 36%, rgba(0,0,0,0.45) 68%, rgba(0,0,0,0) 98%)',
               }}
             >
               <img
-                src={origamiHeroImg}
+                src={origamiPrinterImg}
                 alt=""
-                className="w-full h-full object-cover object-right opacity-90 dark:opacity-28 dark:invert dark:hue-rotate-180"
+                className="w-full h-auto max-h-[90%] object-contain object-right scale-[1.06] origin-right opacity-95 dark:opacity-35 dark:invert dark:hue-rotate-180 select-none"
+                style={{
+                  maskImage:
+                    'linear-gradient(to bottom, rgba(0,0,0,0) 0%, rgba(0,0,0,1) 16%, rgba(0,0,0,1) 84%, rgba(0,0,0,0) 100%)',
+                  WebkitMaskImage:
+                    'linear-gradient(to bottom, rgba(0,0,0,0) 0%, rgba(0,0,0,1) 16%, rgba(0,0,0,1) 84%, rgba(0,0,0,0) 100%)',
+                }}
               />
             </div>
 
-            {/* Extra soft readability veil on smaller desktop widths so copy always stays crisp */}
+            {/* Soft readability veil on the left so headline stays crisp at every viewport width */}
             <div
               aria-hidden="true"
-              className="pointer-events-none hidden sm:block absolute inset-0 z-0 bg-gradient-to-r from-[#f6f4ef] via-[#f6f4ef]/75 to-transparent dark:from-[#0b1217] dark:via-[#0b1217]/80 dark:to-transparent w-[58%] lg:w-[54%]"
+              className="pointer-events-none hidden md:block absolute inset-y-0 left-0 z-0 bg-gradient-to-r from-[#f6f4ef] via-[#f6f4ef]/88 to-transparent dark:from-[#0b1217] dark:via-[#0b1217]/88 dark:to-transparent w-[58%] lg:w-[54%]"
             />
 
             {/* Subtle print crop marks for editorial paper craft */}
@@ -255,22 +263,22 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onStart, onSelectRol
             <div aria-hidden="true" className="hidden sm:block absolute bottom-6 left-6 w-4 h-4 border-b border-l border-slate-900/20 dark:border-teal-400/25 z-10" />
             <div aria-hidden="true" className="hidden sm:block absolute top-6 right-6 w-4 h-4 border-t border-r border-slate-900/20 dark:border-teal-400/25 z-10" />
 
-            <div className="relative z-10 max-w-2xl space-y-6">
+            <div className="relative z-10 max-w-xl xl:max-w-[580px] space-y-6">
               <div className="flex items-center gap-2.5 text-xs font-semibold uppercase tracking-[0.14em] text-teal-700 dark:text-teal-400">
                 <span className="w-6 h-px bg-teal-600/70 dark:bg-teal-400/70" />
                 <span>Campus Smart Print Network · A4 Edition</span>
               </div>
 
-              <h1 className="text-4xl sm:text-5xl xl:text-6xl font-bold tracking-tight text-slate-900 dark:text-white leading-[1.06]">
+              <h1 className="text-4xl sm:text-5xl xl:text-[3.4rem] font-bold tracking-tight text-slate-900 dark:text-white leading-[1.06] max-w-[540px]">
                 Skip the queue. Print smarter across campus.
               </h1>
 
-              <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed max-w-xl">
+              <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed max-w-[500px]">
                 Eliminate the 8:45 AM xerox rush with zero-wait rack pickups, subsidized bulk-print pricing, pre-flight document checks, and quick-commerce hostel delivery.
               </p>
 
               {/* Primary CTA + Role Links */}
-              <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+              <div className="pt-2 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3">
                 <button
                   type="button"
                   onClick={onStart}
@@ -333,7 +341,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onStart, onSelectRol
           </div>
 
           {/* Right: Smooth Low-Poly Animated Folded-Paper Mesh Visual */}
-          <div className="lg:col-span-5 relative min-h-[380px] lg:min-h-0 overflow-hidden bg-[#08151d]">
+          <div className="lg:col-span-4 relative min-h-[380px] lg:min-h-0 overflow-hidden bg-[#08151d]">
             <PolyPaperCanvas variant="teal-night" density={6} className="absolute inset-0" />
             {/* Soft readability vignette */}
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/25 to-slate-950/15" />
