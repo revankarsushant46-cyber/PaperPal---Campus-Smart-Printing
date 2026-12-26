@@ -118,6 +118,7 @@ export interface Order {
   rating?: number;
   reviewComment?: string;
   mergedOrderNumbers?: string[];
+  deliveryAddress?: string;
 }
 
 export interface ShopReview {

@@ -17,6 +17,7 @@ import {
   X,
   ArrowLeft,
   Star,
+  ExternalLink,
 } from 'lucide-react';
 
 interface QuickCommerceLiveTrackingViewProps {
@@ -222,11 +223,16 @@ export const QuickCommerceLiveTrackingView: React.FC<QuickCommerceLiveTrackingVi
               : stage === 'packed'
               ? 'Print finished. Sealed in tamper envelope with security OTP.'
               : stage === 'out_for_delivery'
-              ? 'Rider Rahul Sharma is riding on campus path towards Hostel Block B.'
+              ? `Rider Rahul Sharma is riding towards ${order.deliveryAddress || 'Hostel Block B'}.`
               : stage === 'arrived'
-              ? 'Rider Rahul is waiting at Hostel Gate 2. Share OTP to collect.'
+              ? `Rider Rahul is waiting at ${order.deliveryAddress || 'Hostel Gate 2'}. Share OTP to collect.`
               : 'Documents delivered successfully. Thank you for using PaperPal.'}
           </p>
+          {order.mergedOrderNumbers && order.mergedOrderNumbers.length > 0 && (
+            <div className="pt-1 text-xs font-semibold text-teal-300 tabular-nums">
+              Bundled delivery: #{order.orderNumber} + {order.mergedOrderNumbers.join(', ')}
+            </div>
+          )}
         </div>
 
         {/* OTP Box */}
@@ -269,7 +275,20 @@ export const QuickCommerceLiveTrackingView: React.FC<QuickCommerceLiveTrackingVi
               </span>
             </div>
 
-            <div className="pointer-events-auto">
+            <div className="pointer-events-auto flex items-center gap-2">
+              <a
+                href={`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(
+                  `${shop.name}, ${shop.address}`
+                )}&destination=${encodeURIComponent(
+                  order.deliveryAddress || 'Hostel Quad 4, Room 218'
+                )}&travelmode=driving`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3 py-1.5 rounded-md bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold shadow-sm flex items-center gap-1.5 transition-colors"
+              >
+                <ExternalLink className="w-3 h-3" />
+                <span>Google Maps</span>
+              </a>
               <button
                 type="button"
                 onClick={() => setIsAutoPlaying(!isAutoPlaying)}

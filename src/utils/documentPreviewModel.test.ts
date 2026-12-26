@@ -4,7 +4,8 @@ import {
   getEnrichedIssuesForDocument,
   buildPreviewPage,
   computeMergedDeliverySummary,
-} from './documentPreviewModel.ts';
+  calculateLeaveTimeInfo,
+} from './documentPreviewModel';
 
 test('ML report surfaces clickable spelling issues matching page text', () => {
   const issues = getEnrichedIssuesForDocument('Machine_Learning_Project_Report_v2.pdf', 14, 'typo_warning');
@@ -58,4 +59,15 @@ test('Merged quick commerce order waives extra delivery fees', () => {
   const pickup = computeMergedDeliverySummary(50, 15, 'pickup', []);
   assert.equal(pickup.deliveryFee, 0);
   assert.equal(pickup.finalTotal, 50);
+});
+
+test('calculateLeaveTimeInfo computes leave timing from walk duration', () => {
+  const ahead = calculateLeaveTimeInfo(4, '1.5 min walk');
+  assert.equal(ahead.walkMinutes, 1.5);
+  assert.equal(ahead.leaveInMinutes, 2.5);
+  assert.equal(ahead.statusLabel, 'Leave in 2.5 min');
+
+  const now = calculateLeaveTimeInfo(2, '4 min walk');
+  assert.equal(now.leaveInMinutes, 0);
+  assert.equal(now.statusLabel, 'Leave now');
 });

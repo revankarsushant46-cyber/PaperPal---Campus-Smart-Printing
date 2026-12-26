@@ -268,8 +268,12 @@ export default function App() {
   const [deliveryMethod, setDeliveryMethod] = useState<'pickup' | 'quick_commerce'>('pickup');
   const [deliveryFee, setDeliveryFee] = useState(0);
 
-  // Active Order & Directions Modal
+  // Active Order, Quick Commerce Multi-Print Bundle & Directions Modal
   const [activeOrder, setActiveOrder] = useState<Order | null>(null);
+  const [bundleOrders, setBundleOrders] = useState<Order[]>([]);
+  const [postPayStepOverride, setPostPayStepOverride] = useState<
+    'choose_fulfillment' | 'self_pickup_tracking' | 'qc_bundle' | 'qc_address_pay' | undefined
+  >(undefined);
   const [showDirectionsModal, setShowDirectionsModal] = useState(false);
 
   // Sync user profile, saved presets, orders, and public shops from Firestore when auth is ready
@@ -484,12 +488,56 @@ export default function App() {
   // Once order is created/paid
   const handleOrderCreated = (order: Order) => {
     setActiveOrder(order);
+    setPostPayStepOverride('choose_fulfillment');
     if (authUser) {
       createOrderInFirestore(authUser.uid, order, authUser.uid).catch((e) =>
         console.warn('Firestore order create warning:', e)
       );
     }
     setActiveScreen('order_tracking');
+  };
+
+  // User adds another paid print into Quick Commerce bundle and returns to Home
+  const handleAddAnotherPrint = (order: Order) => {
+    setBundleOrders((prev) => {
+      if (prev.some((o) => o.id === order.id)) return prev;
+      return [...prev, order];
+    });
+    setPostPayStepOverride(undefined);
+    setActiveScreen('home');
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  // Dispatch entire Quick Commerce bundle with chosen address & flat delivery fee
+  const handleDispatchBundle = (
+    primaryOrder: Order,
+    address: string,
+    fee: number,
+    mergedNumbers: string[]
+  ) => {
+    const updatedOrder: Order = {
+      ...primaryOrder,
+      deliveryMethod: 'quick_commerce',
+      deliveryFee: fee,
+      deliveryAddress: address,
+      mergedOrderNumbers: mergedNumbers.length > 0 ? mergedNumbers : undefined,
+      estimatedReadyTime: 'In ~10 mins',
+    };
+    setActiveOrder(updatedOrder);
+    setDeliveryMethod('quick_commerce');
+    setDeliveryFee(fee);
+    setBundleOrders([]);
+    setPostPayStepOverride(undefined);
+    fetch(`/api/orders/${primaryOrder.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        deliveryMethod: 'quick_commerce',
+        deliveryFee: fee,
+        deliveryAddress: address,
+        mergedOrderNumbers: mergedNumbers,
+      }),
+    }).catch(() => {});
   };
 
   // Handle post-order review submission
@@ -660,10 +708,10 @@ export default function App() {
         onToggleTheme={toggleTheme}
       />
 
-      {/* Main Content Area — Full Viewport Width */}
+      {/* Main Content Area — Full Viewport Width with crisp clearance below fixed header */}
       <main
-        className={`flex-1 w-full px-4 sm:px-6 lg:px-8 pt-22 lg:pt-24 ${
-          activeOrder && activeScreen !== 'order_tracking' ? 'pb-24' : 'pb-6 lg:pb-8'
+        className={`flex-1 w-full px-4 sm:px-6 lg:px-8 pt-24 lg:pt-28 ${
+          activeOrder && activeScreen !== 'order_tracking' ? 'pb-24' : 'pb-8 lg:pb-10'
         }`}
       >
         {/* Role Switch Loading Surface */}
@@ -753,8 +801,28 @@ export default function App() {
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -14, transition: { duration: 0.16, ease: 'easeIn' } }}
                     transition={{ duration: 0.24, ease: 'easeOut' }}
-                    className="grid grid-cols-1 lg:grid-cols-12 gap-6 xl:gap-8 items-start"
+                    className="space-y-5"
                   >
+                    {bundleOrders.length > 0 && (
+                      <div className="w-full rounded-lg border border-sky-400/50 bg-sky-50/90 dark:bg-sky-950/50 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                        <div className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-sky-100 tabular-nums">
+                          {bundleOrders.length}{' '}
+                          {bundleOrders.length === 1 ? 'paid print' : 'paid prints'} saved in your Quick Commerce delivery bundle. Configure another print or dispatch now.
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveOrder(bundleOrders[bundleOrders.length - 1]);
+                            setPostPayStepOverride('qc_bundle');
+                            setActiveScreen('order_tracking');
+                          }}
+                          className="px-3.5 py-1.5 rounded-md bg-teal-600 hover:bg-teal-700 dark:bg-teal-400 dark:hover:bg-teal-300 text-white dark:text-slate-950 text-xs font-bold cursor-pointer"
+                        >
+                          View Bundle ({bundleOrders.length}) →
+                        </button>
+                      </div>
+                    )}
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 xl:gap-8 items-start">
                     {/* Left 7 Columns: Print Preferences Deck */}
                     <div className="lg:col-span-7">
                       <HeroPreferencesCard
@@ -774,6 +842,7 @@ export default function App() {
                       <ImpactWidget
                         onApplyPresetAndFindShop={handleApplyPresetAndFindShop}
                       />
+                    </div>
                     </div>
                   </motion.div>
                 )}
@@ -863,27 +932,28 @@ export default function App() {
               />
             )}
 
-            {/* Screen 7: Payment View & Live Order Tracking */}
+            {/* Screen 7: Payment View & Post-Payment Fulfillment (Pickup vs Quick Commerce Bundle) */}
             {(activeScreen === 'payment' || activeScreen === 'order_tracking') && (
               <PaymentView
                 shop={selectedShop}
                 doc={activeDoc}
                 preferences={preferences}
-                deliveryMethod={deliveryMethod}
-                deliveryFee={deliveryFee}
+                userAddress={userProfile.hostelRoom}
                 onOrderCreated={handleOrderCreated}
                 onBack={() => setActiveScreen('upload')}
-                onGoHome={() => setActiveScreen('home')}
+                onGoHome={() => {
+                  setPostPayStepOverride(undefined);
+                  setActiveScreen('home');
+                }}
                 activeOrder={activeScreen === 'order_tracking' ? activeOrder : null}
+                bundleOrders={bundleOrders}
+                initialPostPayStep={activeScreen === 'order_tracking' ? postPayStepOverride : undefined}
+                onAddAnotherPrint={handleAddAnotherPrint}
+                onDispatchBundle={handleDispatchBundle}
                 onCancelActiveOrder={handleCancelActiveOrder}
                 onSubmitReview={handleReviewSubmit}
                 onUpdateOrderStatus={handleUpdateOrderStatus}
                 onUpdatePreferences={setPreferences}
-                existingOrders={activeOrder ? [activeOrder] : []}
-                onChangeDelivery={(method, fee) => {
-                  setDeliveryMethod(method);
-                  setDeliveryFee(fee);
-                }}
               />
             )}
             </div>

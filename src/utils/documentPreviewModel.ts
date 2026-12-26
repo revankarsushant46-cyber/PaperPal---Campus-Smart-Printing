@@ -397,3 +397,40 @@ export function computeMergedDeliverySummary(
     totalBundledDocs: 1 + selectedMergeOrders.length,
   };
 }
+
+export function parseWalkMinutes(walkTimeText: string): number {
+  const match = walkTimeText.match(/(\d+(?:\.\d+)?)/);
+  if (!match) return 3;
+  const parsed = parseFloat(match[1]);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 3;
+}
+
+export function calculateLeaveTimeInfo(
+  readyInMinutes: number,
+  walkTimeText: string
+): {
+  walkMinutes: number;
+  leaveInMinutes: number;
+  statusLabel: string;
+  detailLabel: string;
+} {
+  const walkMinutes = parseWalkMinutes(walkTimeText);
+  const rawDiff = readyInMinutes - walkMinutes;
+  const leaveInMinutes = Math.max(0, Math.round(rawDiff * 10) / 10);
+
+  if (leaveInMinutes <= 0) {
+    return {
+      walkMinutes,
+      leaveInMinutes: 0,
+      statusLabel: 'Leave now',
+      detailLabel: `Walk takes ~${walkMinutes} min — your print will be ready when you arrive.`,
+    };
+  }
+
+  return {
+    walkMinutes,
+    leaveInMinutes,
+    statusLabel: `Leave in ${leaveInMinutes} min`,
+    detailLabel: `Print ready in ~${readyInMinutes} min · ${walkMinutes} min walk to arrive right on time.`,
+  };
+}
