@@ -1,0 +1,162 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private student or shop operator profile document containing PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "rollNumber": { "type": "string", "maxLength": 60 },
+        "hostelRoom": { "type": "string", "maxLength": 120 },
+        "hasRegisteredShop": { "type": "boolean" },
+        "registeredShopId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "email", "phone", "rollNumber", "hostelRoom", "hasRegisteredShop", "createdAt", "updatedAt"]
+    },
+    "SavedPreference": {
+      "title": "SavedPreference",
+      "description": "Student saved print configuration preset stored under the user's profile.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "printType": { "type": "string", "enum": ["bw", "color", "photo", "poster"] },
+        "format": { "type": "string", "enum": ["A4", "A3", "Letter"] },
+        "binding": { "type": "string", "enum": ["none", "staple", "spiral"] },
+        "copies": { "type": "integer" },
+        "pageCount": { "type": "integer" },
+        "isBulkMode": { "type": "boolean" },
+        "isSensitive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "printType", "format", "binding", "copies", "pageCount", "isBulkMode", "isSensitive", "createdAt", "updatedAt"]
+    },
+    "Shop": {
+      "title": "Shop",
+      "description": "Public campus print hub catalog listing (non-PII business metadata).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "address": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "distance": { "type": "string", "maxLength": 40 },
+        "walkTime": { "type": "string", "maxLength": 40 },
+        "rating": { "type": "number" },
+        "reviewCount": { "type": "integer" },
+        "image": { "type": "string", "maxLength": 500 },
+        "hasA3": { "type": "boolean" },
+        "hasColor": { "type": "boolean" },
+        "hasSpiral": { "type": "boolean" },
+        "hasLamination": { "type": "boolean" },
+        "hasPhotoPaper": { "type": "boolean" },
+        "pricePerPageBw": { "type": "number" },
+        "pricePerPageColor": { "type": "number" },
+        "bulkPhotocopyPrice": { "type": "number" },
+        "queueLength": { "type": "integer" },
+        "isHighTraffic": { "type": "boolean" },
+        "specialistFor": { "type": "array" },
+        "specialties": { "type": "array" },
+        "openHours": { "type": "string", "maxLength": 80 },
+        "rackCount": { "type": "integer" },
+        "featured": { "type": "boolean" },
+        "mapsQuery": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "address", "distance", "walkTime", "rating", "reviewCount", "hasA3", "hasColor", "hasSpiral", "hasLamination", "hasPhotoPaper", "pricePerPageBw", "pricePerPageColor", "bulkPhotocopyPrice", "queueLength", "isHighTraffic", "openHours", "rackCount", "mapsQuery", "createdAt", "updatedAt"]
+    },
+    "ShopReview": {
+      "title": "ShopReview",
+      "description": "Student review for a campus print hub stored as a subcollection under shops.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "rating": { "type": "integer" },
+        "comment": { "type": "string", "maxLength": 1000 },
+        "tags": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "orderId", "ownerId", "userName", "rating", "createdAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Student print order scoped strictly to student userId and fulfilling shopOwnerId.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderNumber": { "type": "string", "maxLength": 40 },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopOwnerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopName": { "type": "string", "maxLength": 120 },
+        "shopAddress": { "type": "string", "maxLength": 240 },
+        "userName": { "type": "string", "maxLength": 120 },
+        "fileName": { "type": "string", "maxLength": 240 },
+        "fileSize": { "type": "string", "maxLength": 40 },
+        "fileType": { "type": "string", "maxLength": 120 },
+        "pageCount": { "type": "integer" },
+        "rotation": { "type": "integer" },
+        "croppedBorders": { "type": "boolean" },
+        "excludedPages": { "type": "array" },
+        "printType": { "type": "string", "enum": ["bw", "color", "photo", "poster"] },
+        "format": { "type": "string", "enum": ["A4", "A3", "Letter"] },
+        "binding": { "type": "string", "enum": ["none", "staple", "spiral"] },
+        "copies": { "type": "integer" },
+        "isBulkMode": { "type": "boolean" },
+        "isSensitive": { "type": "boolean" },
+        "deliveryMethod": { "type": "string", "enum": ["pickup", "quick_commerce"] },
+        "deliveryFee": { "type": "number" },
+        "subtotal": { "type": "number" },
+        "bulkDiscount": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["queued", "free_edit_hold", "printing", "ready", "delivered", "cancelled"] },
+        "pickupRackNumber": { "type": "string", "maxLength": 40 },
+        "privacyEnvelope": { "type": "boolean" },
+        "collectionOtp": { "type": "string", "pattern": "^[0-9]{4}$", "maxLength": 4 },
+        "estimatedReadyTime": { "type": "string", "maxLength": 80 },
+        "upiTransactionId": { "type": "string", "maxLength": 80 },
+        "canCancel": { "type": "boolean" },
+        "isReviewed": { "type": "boolean" },
+        "rating": { "type": "integer" },
+        "reviewComment": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orderNumber", "userId", "shopOwnerId", "shopId", "shopName", "shopAddress", "userName", "fileName", "fileSize", "fileType", "pageCount", "rotation", "croppedBorders", "printType", "format", "binding", "copies", "isBulkMode", "isSensitive", "deliveryMethod", "deliveryFee", "subtotal", "bulkDiscount", "totalAmount", "status", "privacyEnvelope", "collectionOtp", "estimatedReadyTime", "canCancel", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private authenticated user profile containing PII."
+    },
+    "/users/{userId}/savedPreferences/{presetId}": {
+      "schema": { "$ref": "#/entities/SavedPreference" },
+      "description": "Saved print presets scoped exclusively to the owning user."
+    },
+    "/shops/{shopId}": {
+      "schema": { "$ref": "#/entities/Shop" },
+      "description": "Public campus print hub directory (non-PII business metadata)."
+    },
+    "/shops/{shopId}/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/ShopReview" },
+      "description": "Student ratings and reviews under a print hub."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Print orders accessible only to the owning student or fulfilling shop operator."
+    }
+  }
+}

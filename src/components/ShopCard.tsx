@@ -1,6 +1,7 @@
 import React from 'react';
 import { Shop, PrintPreferences } from '../types';
-import { Star, Clock, MapPin, Crown, Phone, MessageSquare, Navigation } from 'lucide-react';
+import { Star, MapPin, Crown, ArrowUpRight } from 'lucide-react';
+import { calculatePrintEstimate, formatRupees } from '../utils/pricing';
 
 interface ShopCardProps {
   shop: Shop;
@@ -13,29 +14,17 @@ export const ShopCard: React.FC<ShopCardProps> = ({
   shop,
   preferences,
   onSelect,
-  showSpecialistBadge = false,
 }) => {
-  const estimatedMins = Math.max(2, (shop.queueLength || 0) * 1.5 + 2);
-  const isSpecialist =
-    showSpecialistBadge ||
-    (preferences && shop.specialistFor?.includes(preferences.printType));
-
-  let trafficLabel = `${shop.queueLength} in queue`;
-  let trafficClass = 'text-emerald-700 dark:text-emerald-400';
-
-  if (shop.queueLength === 0) {
-    trafficLabel = 'No wait';
-    trafficClass = 'text-emerald-700 dark:text-emerald-400';
-  } else if (shop.queueLength >= 8) {
-    trafficLabel = `Busy (${shop.queueLength} in queue)`;
-    trafficClass = 'text-rose-600 dark:text-rose-400';
-  } else if (shop.queueLength >= 4) {
-    trafficLabel = `Moderate (${shop.queueLength} in queue)`;
-    trafficClass = 'text-amber-600 dark:text-amber-400';
-  }
-
-  const destinationQuery = encodeURIComponent(`${shop.name} ${shop.address}`);
-  const mapsWalkingUrl = `https://www.google.com/maps/dir/?api=1&destination=${destinationQuery}&travelmode=walking`;
+  const estimate = calculatePrintEstimate(shop, preferences);
+  const ratingPercent = Math.min(100, Math.max(0, (shop.rating / 5) * 100));
+  const ratingTier =
+    shop.rating >= 4.8
+      ? 'Top Pick'
+      : shop.rating >= 4.5
+        ? 'Excellent'
+        : shop.rating >= 4.0
+          ? 'Verified'
+          : 'Rated';
 
   return (
     <div
@@ -48,123 +37,123 @@ export const ShopCard: React.FC<ShopCardProps> = ({
           onSelect(shop);
         }
       }}
-      className="group relative bg-white dark:bg-[#0e171e] rounded-md border border-slate-200 dark:border-slate-800 p-4 hover:border-teal-400 dark:hover:border-teal-600/80 hover:shadow-sm transition-all cursor-pointer flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
+      className="group relative overflow-hidden bg-white dark:bg-[#0e171e] rounded-lg border border-slate-200/90 dark:border-slate-800 hover:border-teal-500 dark:hover:border-teal-500/80 hover:shadow-[0_14px_32px_-16px_rgba(13,148,136,0.38)] transition-all duration-200 cursor-pointer min-h-[132px] flex flex-col sm:flex-row items-stretch"
     >
-      {/* Left: Thumbnail + Details */}
-      <div className="flex items-start gap-3.5 w-full sm:w-auto flex-1 min-w-0">
-        <div className="relative w-16 h-16 sm:w-18 sm:h-18 rounded-lg overflow-hidden shrink-0 bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700">
-          <img
-            src={shop.image}
-            alt={shop.name}
-            referrerPolicy="no-referrer"
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
-            onError={(e) => {
-              (e.currentTarget as HTMLElement).style.display = 'none';
-            }}
-          />
-          {shop.featured && (
-            <div className="absolute top-1 left-1 w-5 h-5 rounded-md bg-slate-900/90 flex items-center justify-center">
-              <Crown className="w-3 h-3 text-teal-400" />
-            </div>
-          )}
-        </div>
-
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <h3 className="font-semibold text-slate-900 dark:text-white text-sm sm:text-base leading-snug group-hover:text-teal-700 dark:group-hover:text-teal-400 transition-colors">
-              {shop.name}
-            </h3>
-            {isSpecialist && (
-              <span className="text-[11px] font-medium text-teal-700 dark:text-teal-400">
-                · Specialist
-              </span>
-            )}
-          </div>
-
-          <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5 flex items-center gap-1">
-            <MapPin className="w-3 h-3 shrink-0" />
-            <span>{shop.address}</span>
-          </p>
-
-          {/* Clean unboxed metadata */}
-          <div className="flex items-center gap-1.5 mt-1.5 text-xs text-slate-600 dark:text-slate-300 flex-wrap tabular-nums">
-            <span className="font-medium text-slate-800 dark:text-slate-100">{shop.distance}</span>
-            <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-            <span>{shop.walkTime}</span>
-            <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-            <span className="font-semibold text-teal-700 dark:text-teal-400">
-              ₹{shop.pricePerPageBw.toFixed(1)}/pg
-            </span>
-            <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-            <span className={`font-medium ${trafficClass}`}>{trafficLabel}</span>
-            <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-            <span className="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400">
-              <Clock className="w-3 h-3" />
-              ~{Math.round(estimatedMins)} mins
-            </span>
-          </div>
-
-          {/* Direct actions */}
-          <div className="flex items-center gap-3 mt-2.5 text-xs font-medium text-slate-600 dark:text-slate-400 flex-wrap">
-            <a
-              href={mapsWalkingUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={(e) => e.stopPropagation()}
-              className="inline-flex items-center gap-1 hover:text-teal-700 dark:hover:text-teal-400 transition-colors"
-              title="Open Google Maps directions"
-            >
-              <Navigation className="w-3 h-3" />
-              <span>Map Route</span>
-            </a>
-
-            {shop.phone && (
-              <a
-                href={`tel:${shop.phone}`}
-                onClick={(e) => e.stopPropagation()}
-                className="inline-flex items-center gap-1 hover:text-teal-700 dark:hover:text-teal-400 transition-colors"
-                title={`Call ${shop.phone}`}
-              >
-                <Phone className="w-3 h-3" />
-                <span>Call</span>
-              </a>
-            )}
-
-            {shop.whatsapp && (
-              <a
-                href={`https://wa.me/${shop.whatsapp}?text=Hi%20${encodeURIComponent(shop.name)},%20inquiring%20about%20my%20print%20order%20on%20PaperPal.`}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={(e) => e.stopPropagation()}
-                className="inline-flex items-center gap-1 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
-                title="Chat with shop on WhatsApp"
-              >
-                <MessageSquare className="w-3 h-3" />
-                <span>WhatsApp</span>
-              </a>
-            )}
-          </div>
-        </div>
+      {/* Left 3-side flush shop photo stuck to top, bottom, and left edges fading smoothly right */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-0 left-0 w-[48%] sm:w-[42%] max-w-[290px] overflow-hidden bg-slate-100 dark:bg-slate-800/60"
+        style={{
+          maskImage:
+            'linear-gradient(to right, rgba(0,0,0,1) 0%, rgba(0,0,0,0.92) 48%, rgba(0,0,0,0.38) 78%, rgba(0,0,0,0) 100%)',
+          WebkitMaskImage:
+            'linear-gradient(to right, rgba(0,0,0,1) 0%, rgba(0,0,0,0.92) 48%, rgba(0,0,0,0.38) 78%, rgba(0,0,0,0) 100%)',
+        }}
+      >
+        <img
+          src={shop.image}
+          alt=""
+          referrerPolicy="no-referrer"
+          className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500 ease-out opacity-95 dark:opacity-65"
+          onError={(e) => {
+            (e.currentTarget as HTMLElement).style.display = 'none';
+          }}
+        />
       </div>
 
-      {/* Right: Rating & Select CTA */}
-      <div className="flex sm:flex-col items-center sm:items-end justify-between w-full sm:w-auto gap-2 shrink-0 pt-3 sm:pt-0 border-t sm:border-t-0 border-slate-100 dark:border-slate-800/80">
-        <div className="flex items-center gap-1 text-sm font-semibold text-slate-900 dark:text-white tabular-nums">
-          <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
-          <span>{shop.rating.toFixed(1)}</span>
-          <span className="text-xs font-normal text-slate-400">({shop.reviewCount})</span>
+      {/* Smooth readability veil blending the photo edge cleanly into the card surface */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-0 left-0 w-[56%] sm:w-[48%] max-w-[330px] bg-gradient-to-r from-transparent via-white/75 via-[54%] to-white dark:via-[#0e171e]/60 dark:to-[#0e171e]"
+      />
+
+      {/* Featured crown mark tucked flush in the top-left corner over the image */}
+      {shop.featured && (
+        <div
+          className="absolute top-2.5 left-2.5 z-10 w-6 h-6 rounded-md bg-slate-900/80 backdrop-blur-xs border border-white/20 flex items-center justify-center shadow-xs"
+          title="Featured Campus Hub"
+        >
+          <Crown className="w-3.5 h-3.5 text-amber-400" />
+        </div>
+      )}
+
+      {/* Minimal High-Clarity Content: Shop Name, Distance, Total Price | Rating & Select */}
+      <div className="relative z-10 flex-1 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pl-26 sm:pl-38 md:pl-42 pr-4 sm:pr-5 py-4 min-w-0">
+        {/* Middle: Big bold Shop Name + Distance + Total Estimated Price */}
+        <div className="flex-1 min-w-0 w-full flex flex-col justify-center">
+          <h3 className="font-extrabold text-slate-900 dark:text-white text-lg sm:text-xl leading-tight tracking-[-0.02em] group-hover:text-teal-700 dark:group-hover:text-teal-300 transition-colors">
+            {shop.name}
+          </h3>
+
+          <div className="flex items-center gap-3 mt-2.5 flex-wrap tabular-nums">
+            <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 dark:text-slate-300">
+              <MapPin className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
+              <span>{shop.distance}</span>
+            </span>
+
+            <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
+              ·
+            </span>
+
+            <div className="inline-flex items-baseline gap-1.5">
+              <span className="text-lg sm:text-xl font-extrabold text-teal-700 dark:text-teal-400 leading-none">
+                {formatRupees(estimate.totalPrice)}
+              </span>
+              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                total
+              </span>
+            </div>
+          </div>
         </div>
 
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onSelect(shop);
-          }}
-          className="px-4 py-1.5 bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-        >
-          Select
-        </button>
+        {/* Right: Editorial Rating Score Showcase + Select CTA */}
+        <div className="flex sm:flex-col items-center sm:items-end justify-between w-full sm:w-auto sm:min-w-[116px] gap-3 shrink-0 pt-3 sm:pt-0 sm:pl-4 border-t sm:border-t-0 sm:border-l border-slate-200/70 dark:border-slate-800/80">
+          <div className="flex flex-col items-start sm:items-end">
+            <div className="flex items-baseline gap-1.5">
+              <div className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-amber-50 dark:bg-amber-950/50 border border-amber-200/80 dark:border-amber-700/60 self-center">
+                <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
+              </div>
+              <span className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-none tabular-nums">
+                {shop.rating.toFixed(1)}
+              </span>
+              <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
+                /5
+              </span>
+            </div>
+
+            <div
+              className="w-24 h-1.5 mt-2 rounded-sm bg-slate-100 dark:bg-slate-800 overflow-hidden"
+              aria-hidden="true"
+            >
+              <div
+                className="h-full rounded-sm bg-gradient-to-r from-amber-400 via-amber-500 to-teal-500 transition-all duration-500"
+                style={{ width: `${ratingPercent}%` }}
+              />
+            </div>
+
+            <div className="mt-1 flex items-center gap-1.5 text-[11px] tabular-nums">
+              <span className="font-semibold text-amber-700 dark:text-amber-400">
+                {ratingTier}
+              </span>
+              <span className="text-slate-300 dark:text-slate-600">·</span>
+              <span className="text-slate-500 dark:text-slate-400">
+                {shop.reviewCount} revs
+              </span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelect(shop);
+            }}
+            className="inline-flex items-center gap-1.5 px-4 py-2 bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap shadow-xs"
+          >
+            <span>Select</span>
+            <ArrowUpRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
     </div>
   );

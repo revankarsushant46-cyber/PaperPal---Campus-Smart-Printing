@@ -159,3 +159,82 @@
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(100, 116, 139, 0.6);
 }
+
+/* Blue glowing background loading animation for shop results */
+@keyframes blue-aurora-drift {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes blue-scan-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.bg-blue-loader-surface {
+  background: linear-gradient(
+    120deg,
+    rgba(224, 242, 254, 0.92),
+    rgba(219, 234, 254, 0.85),
+    rgba(207, 250, 254, 0.88),
+    rgba(191, 219, 254, 0.82),
+    rgba(224, 242, 254, 0.92)
+  );
+  background-size: 280% 280%;
+  animation: blue-aurora-drift 4.5s ease-in-out infinite;
+}
+
+.dark .bg-blue-loader-surface {
+  background: linear-gradient(
+    120deg,
+    rgba(8, 47, 73, 0.58),
+    rgba(23, 37, 84, 0.55),
+    rgba(14, 116, 144, 0.34),
+    rgba(30, 58, 138, 0.5),
+    rgba(8, 47, 73, 0.58)
+  );
+  background-size: 280% 280%;
+  animation: blue-aurora-drift 4.5s ease-in-out infinite;
+}
+
+.blue-loader-sweep {
+  animation: blue-scan-sweep 1.7s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* Tactile cyan atmospheric backdrop plane with delicate paper fiber texture */
+.app-canvas-surface {
+  background-color: #d6eef0;
+  background-image:
+    radial-gradient(rgba(15, 23, 42, 0.04) 0.75px, transparent 0.75px),
+    radial-gradient(rgba(13, 148, 136, 0.045) 0.6px, transparent 0.6px),
+    radial-gradient(ellipse 90% 45% at 50% -5%, rgba(255, 255, 255, 0.55) 0%, transparent 70%),
+    linear-gradient(180deg, #cbe9ec 0%, #ddf2f3 46%, #c3e2e5 100%);
+  background-size: 22px 22px, 16px 16px, 100% 100%, 100% 100%;
+  background-position: 0 0, 8px 10px, 0 0, 0 0;
+  background-attachment: scroll;
+}
+
+.dark .app-canvas-surface {
+  background-color: #061318;
+  background-image:
+    radial-gradient(rgba(226, 232, 240, 0.045) 0.75px, transparent 0.75px),
+    radial-gradient(rgba(45, 212, 191, 0.04) 0.6px, transparent 0.6px),
+    radial-gradient(ellipse 95% 42% at 50% -4%, rgba(20, 184, 166, 0.2) 0%, transparent 68%),
+    linear-gradient(180deg, #0d3a43 0%, #08232a 36%, #040a0d 74%, #020304 100%);
+  background-size: 22px 22px, 16px 16px, 100% 100%, 100% 100%;
+  background-position: 0 0, 8px 10px, 0 0, 0 0;
+  background-attachment: scroll;
+}
+
+

@@ -1,6 +1,21 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
 import { UserRole, Order } from '../types';
-import { MoreHorizontal, ArrowLeft, Store, GraduationCap, RotateCcw, Star, Mail, X, Sun, Moon, Search, Bookmark, User } from 'lucide-react';
+import {
+  MoreHorizontal,
+  ArrowLeft,
+  Store,
+  GraduationCap,
+  RotateCcw,
+  Star,
+  Mail,
+  Sun,
+  Moon,
+  Search,
+  Bookmark,
+  User,
+  ChevronRight,
+} from 'lucide-react';
 
 interface HeaderProps {
   currentRole: UserRole;
@@ -49,11 +64,18 @@ export const Header: React.FC<HeaderProps> = ({
         setMenuOpen(false);
       }
     };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMenuOpen(false);
+      }
+    };
     if (menuOpen) {
       document.addEventListener('mousedown', handleClickOutside);
+      document.addEventListener('keydown', handleEscape);
     }
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleEscape);
     };
   }, [menuOpen]);
 
@@ -82,132 +104,214 @@ export const Header: React.FC<HeaderProps> = ({
           <div className="relative shrink-0 z-50" ref={menuRef}>
             <button
               type="button"
-              onClick={() => setMenuOpen(!menuOpen)}
+              onClick={() => setMenuOpen((prev) => !prev)}
               aria-label="More options"
               aria-expanded={menuOpen}
-              className="w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
+              className={`w-9 h-9 rounded-lg border flex items-center justify-center transition-all cursor-pointer ${
+                menuOpen
+                  ? 'border-teal-400/80 dark:border-teal-500/70 bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 shadow-xs'
+                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200'
+              }`}
               title="More options"
             >
               <MoreHorizontal className="w-4 h-4" />
             </button>
 
-            {menuOpen && (
-              <div className="absolute left-0 mt-2 w-68 bg-white dark:bg-[#101a22] rounded-md border border-slate-200 dark:border-slate-700/80 shadow-xl p-1.5 z-[100] text-sm">
-                <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800 font-semibold text-slate-900 dark:text-white flex items-center justify-between text-xs uppercase tracking-wider">
-                  <span>Menu</span>
-                  <button
-                    type="button"
-                    aria-label="Close menu"
-                    onClick={() => setMenuOpen(false)}
-                    className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer p-0.5"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+            <AnimatePresence>
+              {menuOpen && (
+                <motion.div
+                  initial={{ opacity: 0, y: -10, scale: 0.96 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -8, scale: 0.97 }}
+                  transition={{ type: 'spring', stiffness: 420, damping: 28, mass: 0.7 }}
+                  style={{ transformOrigin: 'top left' }}
+                  className="absolute left-0 mt-2.5 w-76 overflow-hidden bg-white dark:bg-[#0e171e] rounded-lg border border-slate-200 dark:border-slate-700 shadow-[0_22px_55px_-14px_rgba(15,23,42,0.28)] dark:shadow-[0_26px_64px_-14px_rgba(0,0,0,0.75)] z-[100]"
+                >
+                  {/* Subtle top accent hairline */}
+                  <div
+                    aria-hidden="true"
+                    className="h-0.5 w-full bg-gradient-to-r from-teal-500 via-sky-500 to-teal-400"
+                  />
 
-                <div className="py-1 space-y-0.5 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onOpenSavedPreferences?.();
-                    }}
-                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-teal-50 dark:hover:bg-teal-950/50 flex items-center justify-between font-medium text-slate-800 dark:text-slate-100 transition-colors cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <Bookmark className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-                      <span>Saved Preferences</span>
-                    </span>
-                    <span className="text-[11px] text-teal-700 dark:text-teal-400 font-medium">
-                      Presets
-                    </span>
-                  </button>
-
+                  {/* User Identity Header (no cross/close mark) */}
                   <button
                     type="button"
                     onClick={() => {
                       setMenuOpen(false);
                       onOpenProfile?.();
                     }}
-                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/70 flex items-center gap-2.5 font-medium text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
+                    className="w-full px-3.5 py-3 bg-gradient-to-br from-slate-50/90 to-teal-50/40 dark:from-slate-900/70 dark:to-teal-950/30 border-b border-slate-100 dark:border-slate-800/80 flex items-center gap-3 text-left group cursor-pointer hover:from-teal-50/70 dark:hover:from-teal-950/40 transition-colors"
                   >
-                    <User className="w-4 h-4 text-slate-500 dark:text-slate-400" />
-                    <span>My Profile & Account Info</span>
+                    <div className="w-9 h-9 rounded-md bg-gradient-to-br from-teal-500 to-sky-600 text-white flex items-center justify-center text-sm font-extrabold shadow-xs shrink-0">
+                      {userName.charAt(0)}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-bold text-slate-900 dark:text-white truncate leading-tight">
+                        {userName}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                        {currentRole === 'shop_owner' ? 'Shop Owner OS' : 'Student Account'}
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-teal-600 dark:group-hover:text-teal-400 group-hover:translate-x-0.5 transition-all shrink-0" />
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onToggleTheme?.();
-                    }}
-                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/70 flex items-center justify-between font-medium text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2.5">
-                      {isDarkMode ? (
-                        <Sun className="w-4 h-4 text-amber-400" />
-                      ) : (
-                        <Moon className="w-4 h-4 text-slate-500" />
-                      )}
-                      <span>Display Mode</span>
-                    </span>
-                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                      {isDarkMode ? 'Dark' : 'Light'}
-                    </span>
-                  </button>
+                  <div className="p-2 space-y-2.5">
+                    {/* Group: Workspace */}
+                    <div>
+                      <div className="px-2 pb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">
+                        Workspace
+                      </div>
+                      <div className="space-y-0.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            onOpenSavedPreferences?.();
+                          }}
+                          className="w-full px-2 py-2 rounded-md hover:bg-teal-50/90 dark:hover:bg-teal-950/45 flex items-center gap-2.5 text-left group transition-colors cursor-pointer"
+                        >
+                          <div className="w-7 h-7 rounded-md bg-teal-50 dark:bg-teal-950/70 border border-teal-200/70 dark:border-teal-800/60 flex items-center justify-center shrink-0">
+                            <Bookmark className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 block leading-tight">
+                              Saved Preferences
+                            </span>
+                            <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                              Quick reusable presets
+                            </span>
+                          </div>
+                          <ChevronRight className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 group-hover:text-teal-600 dark:group-hover:text-teal-400 group-hover:translate-x-0.5 transition-all shrink-0" />
+                        </button>
 
-                  <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            onOpenProfile?.();
+                          }}
+                          className="w-full px-2 py-2 rounded-md hover:bg-slate-100/80 dark:hover:bg-slate-800/60 flex items-center gap-2.5 text-left group transition-colors cursor-pointer"
+                        >
+                          <div className="w-7 h-7 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700/70 flex items-center justify-center shrink-0">
+                            <User className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300" />
+                          </div>
+                          <span className="flex-1 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                            Profile &amp; Cloud Sync
+                          </span>
+                          <ChevronRight className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 group-hover:text-slate-600 dark:group-hover:text-slate-300 group-hover:translate-x-0.5 transition-all shrink-0" />
+                        </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onOpenRecent?.();
-                    }}
-                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/70 flex items-center gap-2.5 font-medium text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
-                  >
-                    <RotateCcw className="w-4 h-4 text-slate-500 dark:text-slate-400" />
-                    <span>Recent Campus Print Jobs</span>
-                  </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onToggleTheme?.();
+                          }}
+                          className="w-full px-2 py-2 rounded-md hover:bg-slate-100/80 dark:hover:bg-slate-800/60 flex items-center gap-2.5 text-left group transition-colors cursor-pointer"
+                        >
+                          <div className="w-7 h-7 rounded-md bg-amber-50 dark:bg-indigo-950/70 border border-amber-200/70 dark:border-indigo-800/60 flex items-center justify-center shrink-0">
+                            {isDarkMode ? (
+                              <Moon className="w-3.5 h-3.5 text-indigo-300" />
+                            ) : (
+                              <Sun className="w-3.5 h-3.5 text-amber-500" />
+                            )}
+                          </div>
+                          <span className="flex-1 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                            Appearance
+                          </span>
+                          <span className="px-2 py-0.5 rounded-sm text-[10px] font-bold bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-300">
+                            {isDarkMode ? 'Dark' : 'Light'}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onOpenStarred?.();
-                    }}
-                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/70 flex items-center gap-2.5 font-medium text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
-                  >
-                    <Star className="w-4 h-4 text-amber-500" />
-                    <span>Starred Favorite Shops</span>
-                  </button>
+                    <div className="border-t border-slate-100 dark:border-slate-800/80" />
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onOpenRegisterShop?.();
-                    }}
-                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/70 flex items-center gap-2.5 font-medium text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
-                  >
-                    <Store className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-                    <span>Register a Print Shop</span>
-                  </button>
+                    {/* Group: Explore */}
+                    <div>
+                      <div className="px-2 pb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">
+                        Explore
+                      </div>
+                      <div className="space-y-0.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            onOpenRecent?.();
+                          }}
+                          className="w-full px-2 py-2 rounded-md hover:bg-slate-100/80 dark:hover:bg-slate-800/60 flex items-center gap-2.5 text-left group transition-colors cursor-pointer"
+                        >
+                          <div className="w-7 h-7 rounded-md bg-sky-50 dark:bg-sky-950/60 border border-sky-200/70 dark:border-sky-800/60 flex items-center justify-center shrink-0">
+                            <RotateCcw className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                          </div>
+                          <span className="flex-1 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                            Recent Print Jobs
+                          </span>
+                          <ChevronRight className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 group-hover:text-sky-600 dark:group-hover:text-sky-400 group-hover:translate-x-0.5 transition-all shrink-0" />
+                        </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onOpenContact?.();
-                    }}
-                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/70 flex items-center gap-2.5 font-medium text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
-                  >
-                    <Mail className="w-4 h-4 text-slate-500 dark:text-slate-400" />
-                    <span>Reach Out / Support Team</span>
-                  </button>
-                </div>
-              </div>
-            )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            onOpenStarred?.();
+                          }}
+                          className="w-full px-2 py-2 rounded-md hover:bg-slate-100/80 dark:hover:bg-slate-800/60 flex items-center gap-2.5 text-left group transition-colors cursor-pointer"
+                        >
+                          <div className="w-7 h-7 rounded-md bg-amber-50 dark:bg-amber-950/60 border border-amber-200/70 dark:border-amber-800/60 flex items-center justify-center shrink-0">
+                            <Star className="w-3.5 h-3.5 text-amber-500" />
+                          </div>
+                          <span className="flex-1 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                            Starred Favorite Shops
+                          </span>
+                          <ChevronRight className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 group-hover:text-amber-600 dark:group-hover:text-amber-400 group-hover:translate-x-0.5 transition-all shrink-0" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="border-t border-slate-100 dark:border-slate-800/80" />
+
+                    {/* Group: Campus & Support */}
+                    <div className="space-y-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          onOpenRegisterShop?.();
+                        }}
+                        className="w-full px-2 py-2 rounded-md hover:bg-teal-50/90 dark:hover:bg-teal-950/45 flex items-center gap-2.5 text-left group transition-colors cursor-pointer"
+                      >
+                        <div className="w-7 h-7 rounded-md bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/70 dark:border-emerald-800/60 flex items-center justify-center shrink-0">
+                          <Store className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                        </div>
+                        <span className="flex-1 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                          Register a Print Shop
+                        </span>
+                        <ChevronRight className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 group-hover:translate-x-0.5 transition-all shrink-0" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          onOpenContact?.();
+                        }}
+                        className="w-full px-2 py-2 rounded-md hover:bg-slate-100/80 dark:hover:bg-slate-800/60 flex items-center gap-2.5 text-left group transition-colors cursor-pointer"
+                      >
+                        <div className="w-7 h-7 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700/70 flex items-center justify-center shrink-0">
+                          <Mail className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                        </div>
+                        <span className="flex-1 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                          Reach Out &amp; Support
+                        </span>
+                        <ChevronRight className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 group-hover:text-slate-600 dark:group-hover:text-slate-300 group-hover:translate-x-0.5 transition-all shrink-0" />
+                      </button>
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
         )}
 
@@ -253,29 +357,43 @@ export const Header: React.FC<HeaderProps> = ({
           )}
         </button>
 
-        {/* Segmented Role Switcher */}
-        <div className="flex items-center bg-slate-100 dark:bg-slate-900 p-1 rounded-lg border border-slate-200/80 dark:border-slate-800 text-xs font-medium shrink-0">
+        {/* Segmented Role Switcher with Smooth Green Sliding Capsule */}
+        <div className="relative flex items-center bg-slate-100/95 dark:bg-slate-900 p-1 rounded-full border border-slate-200/90 dark:border-slate-700/80 text-xs font-semibold shrink-0">
           <button
             type="button"
             onClick={() => onRoleChange('student')}
-            className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`relative z-10 flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               currentRole === 'student'
-                ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs font-semibold'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                ? 'text-white dark:text-slate-950'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
             }`}
           >
+            {currentRole === 'student' && (
+              <motion.span
+                layoutId="role-switcher-capsule"
+                transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                className="absolute inset-0 -z-10 rounded-full bg-teal-600 dark:bg-teal-400 shadow-[0_3px_10px_-2px_rgba(13,148,136,0.55)]"
+              />
+            )}
             <GraduationCap className="w-3.5 h-3.5" />
             <span className="hidden md:inline">Student</span>
           </button>
           <button
             type="button"
             onClick={() => onRoleChange('shop_owner')}
-            className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`relative z-10 flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               currentRole === 'shop_owner'
-                ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs font-semibold'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                ? 'text-white dark:text-slate-950'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
             }`}
           >
+            {currentRole === 'shop_owner' && (
+              <motion.span
+                layoutId="role-switcher-capsule"
+                transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                className="absolute inset-0 -z-10 rounded-full bg-teal-600 dark:bg-teal-400 shadow-[0_3px_10px_-2px_rgba(13,148,136,0.55)]"
+              />
+            )}
             <Store className="w-3.5 h-3.5" />
             <span className="hidden md:inline">Shop OS</span>
           </button>

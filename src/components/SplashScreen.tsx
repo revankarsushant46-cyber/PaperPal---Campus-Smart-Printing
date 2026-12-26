@@ -224,56 +224,56 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onStart, onSelectRol
       </header>
 
       <main className="relative z-10 flex-1 w-full pt-16">
-        {/* 1. Full-Width Hero Split (Paper Left + Smooth Animated Low-Poly Right) */}
-        <section className="w-full grid grid-cols-1 lg:grid-cols-12 items-stretch min-h-[calc(100vh-4rem)] border-b border-slate-900/10 dark:border-slate-800">
-          {/* Left: Tactile Paper Editorial Copy + Minimalist Origami Fade Artwork */}
-          <div className="lg:col-span-8 relative flex flex-col justify-center px-6 sm:px-10 lg:px-12 xl:px-16 py-14 lg:py-20 paper-ruled overflow-hidden">
-            {/* Minimalist origami-style printing machine framed cleanly in the right gap, fading right -> left */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none hidden md:flex items-center justify-end absolute inset-y-0 right-0 w-[50%] lg:w-[49%] xl:w-[48%] z-0 overflow-hidden"
+        {/* 1. Full-Width Stacked Hero — Section A: Tactile Paper Editorial + Large Auto-Scaling Origami Printer */}
+        <section className="w-full relative min-h-[calc(100vh-4rem)] flex items-center overflow-hidden paper-ruled border-b border-slate-900/10 dark:border-slate-800">
+          {/* Minimalist origami-style printing machine occupying generous right-side space, auto-scaling edge-to-edge and fading right -> left */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none hidden md:flex items-center justify-end absolute inset-y-0 right-0 w-[58%] lg:w-[60%] xl:w-[62%] 2xl:w-[64%] z-0 overflow-hidden"
+            style={{
+              maskImage:
+                'linear-gradient(to left, rgba(0,0,0,1) 0%, rgba(0,0,0,1) 46%, rgba(0,0,0,0.72) 66%, rgba(0,0,0,0.18) 84%, rgba(0,0,0,0) 100%)',
+              WebkitMaskImage:
+                'linear-gradient(to left, rgba(0,0,0,1) 0%, rgba(0,0,0,1) 46%, rgba(0,0,0,0.72) 66%, rgba(0,0,0,0.18) 84%, rgba(0,0,0,0) 100%)',
+            }}
+          >
+            <img
+              src={origamiPrinterImg}
+              alt=""
+              className="w-full h-full object-contain object-right scale-[1.22] lg:scale-[1.34] xl:scale-[1.46] 2xl:scale-[1.58] origin-[94%_52%] opacity-95 dark:opacity-38 dark:invert dark:hue-rotate-180 select-none will-change-transform"
               style={{
                 maskImage:
-                  'linear-gradient(to left, rgba(0,0,0,1) 0%, rgba(0,0,0,0.96) 36%, rgba(0,0,0,0.45) 68%, rgba(0,0,0,0) 98%)',
+                  'linear-gradient(to bottom, rgba(0,0,0,0) 0%, rgba(0,0,0,1) 12%, rgba(0,0,0,1) 88%, rgba(0,0,0,0) 100%)',
                 WebkitMaskImage:
-                  'linear-gradient(to left, rgba(0,0,0,1) 0%, rgba(0,0,0,0.96) 36%, rgba(0,0,0,0.45) 68%, rgba(0,0,0,0) 98%)',
+                  'linear-gradient(to bottom, rgba(0,0,0,0) 0%, rgba(0,0,0,1) 12%, rgba(0,0,0,1) 88%, rgba(0,0,0,0) 100%)',
               }}
-            >
-              <img
-                src={origamiPrinterImg}
-                alt=""
-                className="w-full h-auto max-h-[90%] object-contain object-right scale-[1.06] origin-right opacity-95 dark:opacity-35 dark:invert dark:hue-rotate-180 select-none"
-                style={{
-                  maskImage:
-                    'linear-gradient(to bottom, rgba(0,0,0,0) 0%, rgba(0,0,0,1) 16%, rgba(0,0,0,1) 84%, rgba(0,0,0,0) 100%)',
-                  WebkitMaskImage:
-                    'linear-gradient(to bottom, rgba(0,0,0,0) 0%, rgba(0,0,0,1) 16%, rgba(0,0,0,1) 84%, rgba(0,0,0,0) 100%)',
-                }}
-              />
-            </div>
-
-            {/* Soft readability veil on the left so headline stays crisp at every viewport width */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none hidden md:block absolute inset-y-0 left-0 z-0 bg-gradient-to-r from-[#f6f4ef] via-[#f6f4ef]/88 to-transparent dark:from-[#0b1217] dark:via-[#0b1217]/88 dark:to-transparent w-[58%] lg:w-[54%]"
             />
+          </div>
 
-            {/* Subtle print crop marks for editorial paper craft */}
-            <div aria-hidden="true" className="hidden sm:block absolute top-6 left-6 w-4 h-4 border-t border-l border-slate-900/20 dark:border-teal-400/25 z-10" />
-            <div aria-hidden="true" className="hidden sm:block absolute bottom-6 left-6 w-4 h-4 border-b border-l border-slate-900/20 dark:border-teal-400/25 z-10" />
-            <div aria-hidden="true" className="hidden sm:block absolute top-6 right-6 w-4 h-4 border-t border-r border-slate-900/20 dark:border-teal-400/25 z-10" />
+          {/* Soft readability veil on the left so headline stays crisp at every viewport width */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none hidden md:block absolute inset-y-0 left-0 z-0 bg-gradient-to-r from-[#f6f4ef] via-[#f6f4ef]/90 to-transparent dark:from-[#0b1217] dark:via-[#0b1217]/90 dark:to-transparent w-[54%] lg:w-[48%] xl:w-[44%]"
+          />
 
-            <div className="relative z-10 max-w-xl xl:max-w-[580px] space-y-6">
+          {/* Subtle print crop marks for editorial paper craft */}
+          <div aria-hidden="true" className="hidden sm:block absolute top-6 left-6 w-4 h-4 border-t border-l border-slate-900/20 dark:border-teal-400/25 z-10" />
+          <div aria-hidden="true" className="hidden sm:block absolute bottom-6 left-6 w-4 h-4 border-b border-l border-slate-900/20 dark:border-teal-400/25 z-10" />
+          <div aria-hidden="true" className="hidden sm:block absolute top-6 right-6 w-4 h-4 border-t border-r border-slate-900/20 dark:border-teal-400/25 z-10" />
+          <div aria-hidden="true" className="hidden sm:block absolute bottom-6 right-6 w-4 h-4 border-b border-r border-slate-900/20 dark:border-teal-400/25 z-10" />
+
+          <div className="relative z-10 w-full px-6 sm:px-10 lg:px-14 xl:px-20 py-14 lg:py-20">
+            <div className="max-w-xl lg:max-w-[580px] xl:max-w-[640px] space-y-6">
               <div className="flex items-center gap-2.5 text-xs font-semibold uppercase tracking-[0.14em] text-teal-700 dark:text-teal-400">
                 <span className="w-6 h-px bg-teal-600/70 dark:bg-teal-400/70" />
                 <span>Campus Smart Print Network · A4 Edition</span>
               </div>
 
-              <h1 className="text-4xl sm:text-5xl xl:text-[3.4rem] font-bold tracking-tight text-slate-900 dark:text-white leading-[1.06] max-w-[540px]">
+              <h1 className="text-4xl sm:text-5xl lg:text-[3.5rem] xl:text-6xl 2xl:text-[4.25rem] font-bold tracking-tight text-slate-900 dark:text-white leading-[1.05]">
                 Skip the queue. Print smarter across campus.
               </h1>
 
-              <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed max-w-[500px]">
+              <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed max-w-xl">
                 Eliminate the 8:45 AM xerox rush with zero-wait rack pickups, subsidized bulk-print pricing, pre-flight document checks, and quick-commerce hostel delivery.
               </p>
 
@@ -339,43 +339,46 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onStart, onSelectRol
               </div>
             </div>
           </div>
+        </section>
 
-          {/* Right: Smooth Low-Poly Animated Folded-Paper Mesh Visual */}
-          <div className="lg:col-span-4 relative min-h-[380px] lg:min-h-0 overflow-hidden bg-[#08151d]">
-            <PolyPaperCanvas variant="teal-night" density={6} className="absolute inset-0" />
-            {/* Soft readability vignette */}
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/25 to-slate-950/15" />
+        {/* 1B. Full-Width Stacked Showcase Band: Smooth Low-Poly Animated Folded-Paper Mesh */}
+        <section className="w-full relative overflow-hidden bg-[#08151d] border-b border-slate-900/10 dark:border-slate-800">
+          <PolyPaperCanvas variant="teal-night" density={7} className="absolute inset-0" />
+          {/* Soft readability vignette */}
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-slate-950/88 via-slate-950/55 to-slate-950/35" />
 
-            <div className="relative z-10 h-full flex flex-col justify-between p-6 sm:p-10 text-white pointer-events-none">
-              <div className="flex items-center justify-between text-[11px] font-medium tracking-wider uppercase text-teal-200/80">
-                <span>Origami Routing Mesh</span>
-                <span className="tabular-nums">210 × 297 mm</span>
-              </div>
+          <div className="relative z-10 w-full px-6 sm:px-10 lg:px-14 xl:px-20 py-14 sm:py-16 lg:py-20 text-white space-y-10">
+            <div className="flex items-center justify-between text-[11px] font-medium tracking-wider uppercase text-teal-200/80 border-b border-white/10 pb-4">
+              <span>Origami Routing Mesh</span>
+              <span className="tabular-nums">210 × 297 mm</span>
+            </div>
 
-              <div className="max-w-md space-y-3">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-end">
+              <div className="lg:col-span-7 space-y-3">
                 <div className="flex items-center gap-2 text-xs font-medium text-teal-300">
                   <Zap className="w-3.5 h-3.5" />
                   <span>Real-time queue & hardware routing</span>
                 </div>
-                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">
+                <h2 className="text-3xl sm:text-4xl xl:text-5xl font-bold tracking-tight leading-tight">
                   Pre-flight checked before a single page prints.
                 </h2>
-                <p className="text-sm text-slate-200/90 leading-relaxed">
+                <p className="text-sm sm:text-base text-slate-200/90 leading-relaxed max-w-2xl">
                   Catch narrow margins, cover typos, and blank pages automatically before sending jobs to campus printers — saving ink, paper, and rush-hour time.
                 </p>
-                <div className="pt-4 grid grid-cols-3 gap-4 text-xs text-slate-300 border-t border-white/15 tabular-nums">
-                  <div>
-                    <span className="block text-lg sm:text-xl font-bold text-white">2–4 min</span>
-                    <span>Pickup ready</span>
-                  </div>
-                  <div>
-                    <span className="block text-lg sm:text-xl font-bold text-white">₹0.75/pg</span>
-                    <span>Bulk rate</span>
-                  </div>
-                  <div>
-                    <span className="block text-lg sm:text-xl font-bold text-white">24h</span>
-                    <span>Escrow payout</span>
-                  </div>
+              </div>
+
+              <div className="lg:col-span-5 grid grid-cols-3 gap-6 pt-6 lg:pt-0 lg:pl-8 border-t lg:border-t-0 lg:border-l border-white/15 tabular-nums">
+                <div>
+                  <span className="block text-2xl sm:text-3xl font-bold text-white">2–4 min</span>
+                  <span className="text-xs sm:text-sm text-slate-300">Pickup ready</span>
+                </div>
+                <div>
+                  <span className="block text-2xl sm:text-3xl font-bold text-white">₹0.75/pg</span>
+                  <span className="text-xs sm:text-sm text-slate-300">Bulk rate</span>
+                </div>
+                <div>
+                  <span className="block text-2xl sm:text-3xl font-bold text-white">24h</span>
+                  <span className="text-xs sm:text-sm text-slate-300">Escrow payout</span>
                 </div>
               </div>
             </div>

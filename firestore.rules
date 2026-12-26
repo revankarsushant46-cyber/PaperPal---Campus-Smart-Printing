@@ -1,0 +1,364 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Shared Primitives ----------
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function isStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+    function isOptStr(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+    function isOptBool(data, field) {
+      return !(field in data) || data[field] is bool;
+    }
+    function isOptInt(data, field, minVal, maxVal) {
+      return !(field in data) || (data[field] is int && data[field] >= minVal && data[field] <= maxVal);
+    }
+    function isBoundedStrList(data, field, maxSize) {
+      return !(field in data) || (
+        data[field] is list &&
+        data[field].size() <= maxSize &&
+        (data[field].size() == 0 || (data[field][0] is string && data[field][0].size() <= 80))
+      );
+    }
+    function isBoundedIntList(data, field, maxSize) {
+      return !(field in data) || (
+        data[field] is list &&
+        data[field].size() <= maxSize &&
+        (data[field].size() == 0 || data[field][0] is int)
+      );
+    }
+
+    // ---------- Validation Blueprints ----------
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'phone', 'rollNumber', 'hostelRoom', 'hasRegisteredShop', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'name', 'email', 'phone', 'rollNumber', 'hostelRoom', 'hasRegisteredShop', 'registeredShopId', 'createdAt', 'updatedAt'])
+        && data.uid == uid
+        && isValidId(data.uid)
+        && isStr(data.name, 1, 120)
+        && isStr(data.email, 3, 180)
+        && isStr(data.phone, 0, 40)
+        && isStr(data.rollNumber, 0, 60)
+        && isStr(data.hostelRoom, 0, 120)
+        && data.hasRegisteredShop is bool
+        && (!('registeredShopId' in data) || isValidId(data.registeredShopId))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedPreference(data, ownerId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'printType', 'format', 'binding', 'copies', 'pageCount', 'isBulkMode', 'isSensitive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'printType', 'format', 'binding', 'copies', 'pageCount', 'isBulkMode', 'isSensitive', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.ownerId == ownerId
+        && isStr(data.name, 1, 100)
+        && data.printType in ['bw', 'color', 'photo', 'poster']
+        && data.format in ['A4', 'A3', 'Letter']
+        && data.binding in ['none', 'staple', 'spiral']
+        && data.copies is int && data.copies >= 1 && data.copies <= 500
+        && data.pageCount is int && data.pageCount >= 1 && data.pageCount <= 2000
+        && data.isBulkMode is bool
+        && data.isSensitive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidShop(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'name', 'address', 'distance', 'walkTime',
+          'rating', 'reviewCount', 'hasA3', 'hasColor', 'hasSpiral',
+          'hasLamination', 'hasPhotoPaper', 'pricePerPageBw',
+          'pricePerPageColor', 'bulkPhotocopyPrice', 'queueLength',
+          'isHighTraffic', 'openHours', 'rackCount', 'mapsQuery',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'name', 'address', 'distance', 'walkTime',
+          'rating', 'reviewCount', 'image', 'hasA3', 'hasColor', 'hasSpiral',
+          'hasLamination', 'hasPhotoPaper', 'pricePerPageBw',
+          'pricePerPageColor', 'bulkPhotocopyPrice', 'queueLength',
+          'isHighTraffic', 'specialistFor', 'specialties', 'openHours',
+          'rackCount', 'featured', 'mapsQuery', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isStr(data.name, 1, 120)
+        && isStr(data.address, 1, 240)
+        && isStr(data.distance, 1, 40)
+        && isStr(data.walkTime, 1, 40)
+        && data.rating is number && data.rating >= 0 && data.rating <= 5
+        && data.reviewCount is int && data.reviewCount >= 0 && data.reviewCount <= 1000000
+        && isOptStr(data, 'image', 500)
+        && data.hasA3 is bool
+        && data.hasColor is bool
+        && data.hasSpiral is bool
+        && data.hasLamination is bool
+        && data.hasPhotoPaper is bool
+        && data.pricePerPageBw is number && data.pricePerPageBw >= 0 && data.pricePerPageBw <= 500
+        && data.pricePerPageColor is number && data.pricePerPageColor >= 0 && data.pricePerPageColor <= 1000
+        && data.bulkPhotocopyPrice is number && data.bulkPhotocopyPrice >= 0 && data.bulkPhotocopyPrice <= 500
+        && data.queueLength is int && data.queueLength >= 0 && data.queueLength <= 5000
+        && data.isHighTraffic is bool
+        && isBoundedStrList(data, 'specialistFor', 10)
+        && isBoundedStrList(data, 'specialties', 12)
+        && isStr(data.openHours, 1, 80)
+        && data.rackCount is int && data.rackCount >= 1 && data.rackCount <= 500
+        && isOptBool(data, 'featured')
+        && isStr(data.mapsQuery, 1, 240)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReview(data, shopId) {
+      return data.keys().hasAll(['id', 'shopId', 'orderId', 'ownerId', 'userName', 'rating', 'createdAt'])
+        && data.keys().hasOnly(['id', 'shopId', 'orderId', 'ownerId', 'userName', 'rating', 'comment', 'tags', 'createdAt'])
+        && isValidId(data.id)
+        && data.shopId == shopId
+        && isValidId(data.orderId)
+        && data.ownerId == request.auth.uid
+        && isStr(data.userName, 1, 120)
+        && data.rating is int && data.rating >= 1 && data.rating <= 5
+        && isOptStr(data, 'comment', 1000)
+        && isBoundedStrList(data, 'tags', 10)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'id', 'orderNumber', 'userId', 'shopOwnerId', 'shopId', 'shopName',
+          'shopAddress', 'userName', 'fileName', 'fileSize', 'fileType',
+          'pageCount', 'rotation', 'croppedBorders', 'printType', 'format',
+          'binding', 'copies', 'isBulkMode', 'isSensitive', 'deliveryMethod',
+          'deliveryFee', 'subtotal', 'bulkDiscount', 'totalAmount', 'status',
+          'privacyEnvelope', 'collectionOtp', 'estimatedReadyTime', 'canCancel',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'orderNumber', 'userId', 'shopOwnerId', 'shopId', 'shopName',
+          'shopAddress', 'userName', 'fileName', 'fileSize', 'fileType',
+          'pageCount', 'rotation', 'croppedBorders', 'excludedPages',
+          'printType', 'format', 'binding', 'copies', 'isBulkMode',
+          'isSensitive', 'deliveryMethod', 'deliveryFee', 'subtotal',
+          'bulkDiscount', 'totalAmount', 'status', 'pickupRackNumber',
+          'privacyEnvelope', 'collectionOtp', 'estimatedReadyTime',
+          'upiTransactionId', 'canCancel', 'isReviewed', 'rating',
+          'reviewComment', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isStr(data.orderNumber, 3, 40)
+        && isValidId(data.userId)
+        && isValidId(data.shopOwnerId)
+        && isValidId(data.shopId)
+        && isStr(data.shopName, 1, 120)
+        && isStr(data.shopAddress, 1, 240)
+        && isStr(data.userName, 1, 120)
+        && isStr(data.fileName, 1, 240)
+        && isStr(data.fileSize, 1, 40)
+        && isStr(data.fileType, 1, 120)
+        && data.pageCount is int && data.pageCount >= 1 && data.pageCount <= 2000
+        && data.rotation is int && data.rotation in [0, 90, 180, 270]
+        && data.croppedBorders is bool
+        && isBoundedIntList(data, 'excludedPages', 200)
+        && data.printType in ['bw', 'color', 'photo', 'poster']
+        && data.format in ['A4', 'A3', 'Letter']
+        && data.binding in ['none', 'staple', 'spiral']
+        && data.copies is int && data.copies >= 1 && data.copies <= 500
+        && data.isBulkMode is bool
+        && data.isSensitive is bool
+        && data.deliveryMethod in ['pickup', 'quick_commerce']
+        && data.deliveryFee is number && data.deliveryFee >= 0 && data.deliveryFee <= 500
+        && data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 500000
+        && data.bulkDiscount is number && data.bulkDiscount >= 0 && data.bulkDiscount <= 500000
+        && data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 500000
+        && data.status in ['queued', 'free_edit_hold', 'printing', 'ready', 'delivered', 'cancelled']
+        && isOptStr(data, 'pickupRackNumber', 40)
+        && data.privacyEnvelope is bool
+        && data.collectionOtp is string && data.collectionOtp.matches('^[0-9]{4}$')
+        && isStr(data.estimatedReadyTime, 1, 80)
+        && isOptStr(data, 'upiTransactionId', 80)
+        && data.canCancel is bool
+        && isOptBool(data, 'isReviewed')
+        && isOptInt(data, 'rating', 1, 5)
+        && isOptStr(data, 'reviewComment', 1000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isTerminalOrder(status) {
+      return status == 'delivered' || status == 'cancelled';
+    }
+
+    // ---------- Connection Test ----------
+    match /test/connection {
+      allow get: if true;
+      allow write: if false;
+    }
+
+    // ---------- Users (PII Isolated) ----------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'phone', 'rollNumber', 'hostelRoom', 'hasRegisteredShop', 'registeredShopId', 'updatedAt'
+        ]);
+      allow delete: if false;
+
+      match /savedPreferences/{presetId} {
+        allow get: if isValidId(userId) && isValidId(presetId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isValidId(presetId)
+          && isOwner(userId)
+          && isValidSavedPreference(incoming(), userId)
+          && incoming().id == presetId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified()
+          && isValidId(userId)
+          && isValidId(presetId)
+          && isOwner(userId)
+          && isValidSavedPreference(incoming(), userId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'printType', 'format', 'binding', 'copies', 'pageCount', 'isBulkMode', 'isSensitive', 'updatedAt'
+          ]);
+        allow delete: if isVerified() && isValidId(userId) && isValidId(presetId) && isOwner(userId);
+      }
+    }
+
+    // ---------- Campus Print Shops (Public non-PII Catalog) ----------
+    match /shops/{shopId} {
+      allow get: if isValidId(shopId);
+      allow list: if true;
+      allow create: if isVerified()
+        && isValidId(shopId)
+        && isValidShop(incoming())
+        && incoming().id == shopId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(shopId)
+        && isValidShop(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'address', 'hasA3', 'hasColor', 'hasSpiral', 'hasLamination',
+          'hasPhotoPaper', 'pricePerPageBw', 'pricePerPageColor',
+          'bulkPhotocopyPrice', 'queueLength', 'isHighTraffic', 'openHours',
+          'rackCount', 'specialistFor', 'specialties', 'updatedAt'
+        ]);
+      allow delete: if isVerified() && isValidId(shopId) && existing().ownerId == request.auth.uid;
+
+      match /reviews/{reviewId} {
+        allow get: if isValidId(shopId) && isValidId(reviewId);
+        allow list: if isValidId(shopId);
+        allow create: if isVerified()
+          && isValidId(shopId)
+          && isValidId(reviewId)
+          && isValidReview(incoming(), shopId)
+          && incoming().id == reviewId
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/shops/$(shopId));
+        allow update: if false;
+        allow delete: if isVerified()
+          && isValidId(shopId)
+          && isValidId(reviewId)
+          && existing().ownerId == request.auth.uid;
+      }
+    }
+
+    // ---------- Orders (Strictly Student Owner & Fulfilling Shop Owner) ----------
+    match /orders/{orderId} {
+      allow get: if isSignedIn()
+        && isValidId(orderId)
+        && (existing().userId == request.auth.uid || existing().shopOwnerId == request.auth.uid);
+      allow list: if isSignedIn()
+        && (resource.data.userId == request.auth.uid || resource.data.shopOwnerId == request.auth.uid);
+      allow create: if isVerified()
+        && isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().id == orderId
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'queued'
+        && incoming().canCancel == true
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && incoming().shopOwnerId == existing().shopOwnerId
+        && incoming().shopId == existing().shopId
+        && incoming().createdAt == existing().createdAt
+        && incoming().collectionOtp == existing().collectionOtp
+        && incoming().totalAmount == existing().totalAmount
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Student cancels before printing begins
+          (existing().userId == request.auth.uid
+            && !isTerminalOrder(existing().status)
+            && existing().status in ['queued', 'free_edit_hold']
+            && incoming().status == 'cancelled'
+            && incoming().canCancel == false
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'canCancel', 'updatedAt']))
+          ||
+          // Action 2: Student attaches review summary after delivery
+          (existing().userId == request.auth.uid
+            && existing().status in ['ready', 'delivered']
+            && incoming().isReviewed == true
+            && incoming().diff(existing()).affectedKeys().hasOnly(['isReviewed', 'rating', 'reviewComment', 'updatedAt']))
+          ||
+          // Action 3: Shop owner advances fulfillment status (blocked from resurrecting terminal states)
+          (existing().shopOwnerId == request.auth.uid
+            && !isTerminalOrder(existing().status)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'canCancel', 'estimatedReadyTime', 'pickupRackNumber', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+  }
+}

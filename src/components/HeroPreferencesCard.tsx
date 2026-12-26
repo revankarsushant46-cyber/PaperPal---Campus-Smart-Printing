@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { PrintPreferences, PrintType, PaperFormat, BindingType } from '../types';
 import { FileText, Palette, Image as ImageIcon, Sparkles, ChevronDown, Plus, Minus, Search, Star, RotateCcw, Bookmark, ShieldCheck, Layers, ArrowRight } from 'lucide-react';
+import { TimePolyBanner, DayPeriod } from './TimePolyBanner';
 
 interface HeroPreferencesCardProps {
   preferences: PrintPreferences;
@@ -12,8 +13,6 @@ interface HeroPreferencesCardProps {
   onViewStarred?: () => void;
   userName?: string;
 }
-
-type DayPeriod = 'morning' | 'afternoon' | 'evening' | 'night';
 
 function getDayPeriod(hour: number): DayPeriod {
   if (hour >= 5 && hour < 12) return 'morning';
@@ -39,9 +38,9 @@ const PERIOD_META: Record<
     label: 'Morning Desk',
     subtitle: 'Zero-wait rack pickups open',
     gradientClass:
-      'from-amber-200/80 via-orange-100/55 to-transparent dark:from-amber-500/28 dark:via-orange-500/12 dark:to-transparent',
-    accentTextClass: 'text-amber-800 dark:text-amber-300',
-    subTextClass: 'text-slate-600 dark:text-slate-300',
+      'from-amber-200/40 via-orange-100/20 to-transparent dark:from-amber-500/25 dark:via-orange-500/10 dark:to-transparent',
+    accentTextClass: 'text-amber-900 dark:text-amber-200',
+    subTextClass: 'text-slate-700 dark:text-slate-200',
     dividerClass: 'border-amber-900/10 dark:border-slate-800/80',
   },
   afternoon: {
@@ -49,9 +48,9 @@ const PERIOD_META: Record<
     label: 'Midday Rush',
     subtitle: 'Zero-wait rack pickups open',
     gradientClass:
-      'from-sky-200/85 via-teal-100/50 to-transparent dark:from-sky-500/25 dark:via-teal-500/12 dark:to-transparent',
-    accentTextClass: 'text-teal-700 dark:text-teal-300',
-    subTextClass: 'text-slate-600 dark:text-slate-300',
+      'from-sky-200/40 via-teal-100/20 to-transparent dark:from-sky-500/20 dark:via-teal-500/10 dark:to-transparent',
+    accentTextClass: 'text-teal-900 dark:text-teal-200',
+    subTextClass: 'text-slate-700 dark:text-slate-200',
     dividerClass: 'border-sky-900/10 dark:border-slate-800/80',
   },
   evening: {
@@ -59,124 +58,21 @@ const PERIOD_META: Record<
     label: 'Evening Session',
     subtitle: 'Zero-wait rack pickups open',
     gradientClass:
-      'from-orange-200/85 via-rose-100/45 to-transparent dark:from-orange-500/28 dark:via-rose-500/12 dark:to-transparent',
-    accentTextClass: 'text-orange-800 dark:text-orange-300',
-    subTextClass: 'text-slate-600 dark:text-slate-300',
-    dividerClass: 'border-orange-900/10 dark:border-slate-800/80',
+      'from-rose-950/35 via-orange-900/15 to-transparent dark:from-rose-950/45 dark:via-orange-900/20 dark:to-transparent',
+    accentTextClass: 'text-amber-200 dark:text-amber-200',
+    subTextClass: 'text-slate-100/95 dark:text-slate-200',
+    dividerClass: 'border-slate-900/15 dark:border-slate-800/80',
   },
   night: {
     greeting: 'Late-night session',
     label: 'Night Desk',
     subtitle: '24/7 night desks & hostel drop active',
     gradientClass:
-      'from-[#0d1b2a] via-[#13263d]/95 via-[58%] to-transparent dark:from-[#0a1628] dark:via-[#0f2238]/85 dark:via-[58%] dark:to-transparent',
-    accentTextClass: 'text-teal-300 dark:text-teal-300',
-    subTextClass: 'text-slate-200/90 dark:text-slate-300',
-    dividerClass: 'border-slate-900/10 dark:border-slate-800/80',
+      'from-[#071926]/45 via-[#0d2d3d]/20 to-transparent dark:from-[#04111c]/55 dark:via-[#0d2d3d]/25 dark:to-transparent',
+    accentTextClass: 'text-teal-200 dark:text-teal-200',
+    subTextClass: 'text-slate-100/95 dark:text-slate-200',
+    dividerClass: 'border-slate-900/15 dark:border-slate-800/80',
   },
-};
-
-const TimeAtmosphereGraphic: React.FC<{ period: DayPeriod }> = ({ period }) => {
-  if (period === 'morning') {
-    return (
-      <svg
-        viewBox="0 0 800 180"
-        preserveAspectRatio="xMaxYMin slice"
-        className="w-full h-full object-cover"
-        aria-hidden="true"
-      >
-        <defs>
-          <radialGradient id="morningSun" cx="82%" cy="22%" r="36%">
-            <stop offset="0%" stopColor="#f59e0b" stopOpacity="0.45" />
-            <stop offset="55%" stopColor="#fbbf24" stopOpacity="0.16" />
-            <stop offset="100%" stopColor="#fbbf24" stopOpacity="0" />
-          </radialGradient>
-        </defs>
-        <rect width="800" height="180" fill="url(#morningSun)" />
-        <circle cx="655" cy="40" r="34" fill="#f59e0b" fillOpacity="0.28" />
-        <circle cx="655" cy="40" r="56" fill="none" stroke="#f59e0b" strokeOpacity="0.22" strokeWidth="1" />
-        <path d="M520 130 Q660 62 800 118 L800 180 L520 180 Z" fill="#f59e0b" fillOpacity="0.08" />
-        <path d="M400 155 Q590 95 800 142" fill="none" stroke="#d97706" strokeOpacity="0.15" strokeWidth="1.2" />
-      </svg>
-    );
-  }
-  if (period === 'afternoon') {
-    return (
-      <svg
-        viewBox="0 0 800 180"
-        preserveAspectRatio="xMaxYMin slice"
-        className="w-full h-full object-cover"
-        aria-hidden="true"
-      >
-        <defs>
-          <radialGradient id="noonSun" cx="84%" cy="18%" r="40%">
-            <stop offset="0%" stopColor="#0ea5e9" stopOpacity="0.32" />
-            <stop offset="55%" stopColor="#14b8a6" stopOpacity="0.14" />
-            <stop offset="100%" stopColor="#14b8a6" stopOpacity="0" />
-          </radialGradient>
-        </defs>
-        <rect width="800" height="180" fill="url(#noonSun)" />
-        <circle cx="670" cy="30" r="30" fill="#fbbf24" fillOpacity="0.32" />
-        <circle cx="670" cy="30" r="54" fill="none" stroke="#0d9488" strokeOpacity="0.18" strokeWidth="1" />
-        <path d="M490 56 Q530 34 575 46 Q605 26 645 48 Q670 50 678 62 Z" fill="#ffffff" fillOpacity="0.38" />
-        <path d="M620 88 Q655 72 695 82 Q720 66 755 82 Q778 84 785 94 Z" fill="#ffffff" fillOpacity="0.3" />
-      </svg>
-    );
-  }
-  if (period === 'evening') {
-    return (
-      <svg
-        viewBox="0 0 800 180"
-        preserveAspectRatio="xMaxYMin slice"
-        className="w-full h-full object-cover"
-        aria-hidden="true"
-      >
-        <defs>
-          <radialGradient id="duskSun" cx="80%" cy="35%" r="38%">
-            <stop offset="0%" stopColor="#f97316" stopOpacity="0.45" />
-            <stop offset="55%" stopColor="#f43f5e" stopOpacity="0.16" />
-            <stop offset="100%" stopColor="#f43f5e" stopOpacity="0" />
-          </radialGradient>
-        </defs>
-        <rect width="800" height="180" fill="url(#duskSun)" />
-        <circle cx="645" cy="58" r="34" fill="#ea580c" fillOpacity="0.28" />
-        <line x1="480" y1="86" x2="800" y2="86" stroke="#ea580c" strokeOpacity="0.2" strokeWidth="1" />
-        <line x1="530" y1="98" x2="770" y2="98" stroke="#f43f5e" strokeOpacity="0.16" strokeWidth="1" />
-        <path d="M420 140 Q620 88 800 124 L800 180 L420 180 Z" fill="#fb7185" fillOpacity="0.08" />
-      </svg>
-    );
-  }
-  return (
-    <svg
-      viewBox="0 0 800 180"
-      preserveAspectRatio="xMaxYMin slice"
-      className="w-full h-full object-cover"
-      aria-hidden="true"
-    >
-      <defs>
-        <radialGradient id="nightGlow" cx="82%" cy="22%" r="36%">
-          <stop offset="0%" stopColor="#2dd4bf" stopOpacity="0.22" />
-          <stop offset="60%" stopColor="#6366f1" stopOpacity="0.14" />
-          <stop offset="100%" stopColor="#6366f1" stopOpacity="0" />
-        </radialGradient>
-      </defs>
-      <rect width="800" height="180" fill="url(#nightGlow)" />
-      {/* Minimal crescent moon */}
-      <path
-        d="M685 26 A22 22 0 1 0 708 62 A18 18 0 1 1 685 26 Z"
-        fill="#fef08a"
-        fillOpacity="0.58"
-      />
-      {/* Crisp pinpoint stars */}
-      <circle cx="560" cy="28" r="1.6" fill="#e2e8f0" fillOpacity="0.65" />
-      <circle cx="605" cy="52" r="1.2" fill="#99f6e4" fillOpacity="0.7" />
-      <circle cx="635" cy="20" r="1.8" fill="#ffffff" fillOpacity="0.7" />
-      <circle cx="745" cy="36" r="1.3" fill="#e2e8f0" fillOpacity="0.65" />
-      <circle cx="768" cy="70" r="1.5" fill="#99f6e4" fillOpacity="0.55" />
-      <circle cx="510" cy="48" r="1.1" fill="#e2e8f0" fillOpacity="0.45" />
-      <circle cx="468" cy="26" r="1.4" fill="#e2e8f0" fillOpacity="0.4" />
-    </svg>
-  );
 };
 
 export const HeroPreferencesCard: React.FC<HeroPreferencesCardProps> = ({
@@ -241,47 +137,55 @@ export const HeroPreferencesCard: React.FC<HeroPreferencesCardProps> = ({
     }
   };
 
-  const isNight = period === 'night';
+  const isDarkSky = period === 'night' || period === 'evening';
 
   return (
-    <section className="relative overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101920] shadow-xs w-full">
-      {/* Automatic Top Atmospheric Time-of-Day Graphic fading smoothly downward */}
+    <section className="relative overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101920] shadow-[0_12px_36px_-22px_rgba(15,23,42,0.22)] w-full">
+      {/* Glossy Glowing Animated Low-Poly Time-of-Day Header fading smoothly downward */}
       <div
         aria-hidden="true"
-        className={`pointer-events-none absolute inset-x-0 top-0 h-48 bg-gradient-to-b ${meta.gradientClass}`}
+        className="pointer-events-none absolute inset-x-0 top-0 h-52 overflow-hidden"
         style={{
-          maskImage: 'linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,0.92) 52%, rgba(0,0,0,0) 100%)',
-          WebkitMaskImage: 'linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,0.92) 52%, rgba(0,0,0,0) 100%)',
+          maskImage: 'linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,0.92) 50%, rgba(0,0,0,0) 100%)',
+          WebkitMaskImage: 'linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,0.92) 50%, rgba(0,0,0,0) 100%)',
         }}
       >
-        <TimeAtmosphereGraphic period={period} />
+        <TimePolyBanner period={period} />
+        <div
+          className={`absolute inset-0 bg-gradient-to-r ${
+            isDarkSky
+              ? 'from-slate-950/65 via-slate-950/30 to-transparent'
+              : 'from-white/55 via-white/20 to-transparent dark:from-[#04141b]/84 dark:via-[#07212b]/58 dark:to-[#04141b]/18'
+          }`}
+        />
+        <div className={`absolute inset-0 bg-gradient-to-b ${meta.gradientClass} dark:from-[#04141b]/40 dark:via-transparent dark:to-[#101920]/70`} />
       </div>
 
       {/* Greeting Row */}
       <div className={`relative z-10 flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4 px-5 sm:px-6 lg:px-7 pt-6 sm:pt-7 pb-5 border-b ${meta.dividerClass}`}>
         <div className="min-w-0 flex-1 space-y-1">
-          <div className={`flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.12em] tabular-nums ${isNight ? 'text-teal-200 dark:text-teal-300' : meta.accentTextClass}`}>
+          <div className={`flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em] tabular-nums ${meta.accentTextClass}`}>
             <span>{meta.label}</span>
             <span aria-hidden="true" className="opacity-50">·</span>
             <span>{formattedTime}</span>
           </div>
-          <h1 className={`text-2xl sm:text-3xl font-bold tracking-tight leading-tight ${isNight ? 'text-white' : 'text-slate-900 dark:text-white'}`}>
+          <h1 className={`text-3xl sm:text-4xl xl:text-[42px] font-extrabold tracking-[-0.03em] leading-[1.08] ${isDarkSky ? 'text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.35)]' : 'text-slate-900 dark:text-white'}`}>
             {meta.greeting},{' '}
-            <span className={isNight ? 'text-teal-300' : 'text-teal-600 dark:text-teal-400'}>
+            <span className={isDarkSky ? 'text-teal-300' : 'text-teal-700 dark:text-teal-400'}>
               {userName}
             </span>
           </h1>
-          <p className={`text-xs sm:text-sm leading-snug ${isNight ? 'text-slate-200/90 dark:text-slate-300' : meta.subTextClass}`}>
+          <p className={`text-xs sm:text-sm leading-snug ${isDarkSky ? 'text-slate-100/95' : meta.subTextClass}`}>
             Configure your print job · {meta.subtitle}
           </p>
         </div>
 
         {/* Clean Quick Links */}
-        <div className={`flex items-center gap-4 text-xs font-medium shrink-0 self-start sm:self-end ${isNight ? 'text-slate-200 dark:text-slate-300' : 'text-slate-700 dark:text-slate-300'}`}>
+        <div className={`flex items-center gap-4 text-xs font-semibold shrink-0 self-start sm:self-end ${isDarkSky ? 'text-slate-100' : 'text-slate-800 dark:text-slate-200'}`}>
           <button
             type="button"
             onClick={onViewRecent}
-            className="flex items-center gap-1.5 hover:text-teal-600 dark:hover:text-teal-400 transition-colors cursor-pointer whitespace-nowrap"
+            className="flex items-center gap-1.5 hover:text-teal-500 dark:hover:text-teal-300 transition-colors cursor-pointer whitespace-nowrap"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Recent shops</span>
@@ -289,7 +193,7 @@ export const HeroPreferencesCard: React.FC<HeroPreferencesCardProps> = ({
           <button
             type="button"
             onClick={onViewStarred}
-            className="flex items-center gap-1.5 hover:text-teal-600 dark:hover:text-teal-400 transition-colors cursor-pointer whitespace-nowrap"
+            className="flex items-center gap-1.5 hover:text-teal-500 dark:hover:text-teal-300 transition-colors cursor-pointer whitespace-nowrap"
           >
             <Star className="w-3.5 h-3.5" />
             <span>Starred</span>

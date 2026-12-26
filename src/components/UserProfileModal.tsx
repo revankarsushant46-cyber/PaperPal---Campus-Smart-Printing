@@ -9,6 +9,10 @@ interface UserProfileModalProps {
   orders: Order[];
   isDarkMode?: boolean;
   onToggleTheme?: () => void;
+  isSignedIn?: boolean;
+  authEmail?: string | null;
+  onSignInGoogle?: () => void;
+  onSignOut?: () => void;
 }
 
 export const UserProfileModal: React.FC<UserProfileModalProps> = ({
@@ -18,6 +22,10 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   orders,
   isDarkMode = false,
   onToggleTheme,
+  isSignedIn = false,
+  authEmail,
+  onSignInGoogle,
+  onSignOut,
 }) => {
   const [formData, setFormData] = useState<UserProfile>(profile);
   const [savedSuccess, setSavedSuccess] = useState(false);
@@ -62,6 +70,39 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             <X className="w-4 h-4" />
           </button>
         </div>
+
+        {/* Cloud Sync / Google Auth Row */}
+        {(onSignInGoogle || onSignOut) && (
+          <div className="mb-4 p-3 rounded-md bg-slate-50 dark:bg-[#0b1318] border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-slate-900 dark:text-white">
+                {isSignedIn ? 'Cloud Sync Active' : 'Sync with Google'}
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                {isSignedIn
+                  ? authEmail || 'Signed in with Google · Firestore'
+                  : 'Sign in to save profile, presets & orders in Firestore'}
+              </div>
+            </div>
+            {isSignedIn ? (
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="px-3 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#101920] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+              >
+                Sign out
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onSignInGoogle}
+                className="px-3.5 py-1.5 rounded-md bg-slate-900 dark:bg-teal-500 hover:bg-slate-800 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs font-semibold transition-colors cursor-pointer shrink-0"
+              >
+                Sign in
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Profile Form */}
         <form onSubmit={handleSubmit} className="space-y-4">
