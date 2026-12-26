@@ -816,7 +816,7 @@ export default function App() {
                       onChangePreferences={setPreferences}
                       onProceedToUpload={() => {
                         setActiveScreen('upload');
-                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                        window.scrollTo({ top: 0, behavior: 'auto' });
                       }}
                       onBack={() => setActiveScreen('search_results')}
                     />
@@ -829,10 +829,12 @@ export default function App() {
               <UploadPreFlightView
                 shop={selectedShop}
                 preferences={preferences}
-                onUpdatePreferences={setPreferences}
-                onProceedToDelivery={handleProceedToDelivery}
-                onOpenPreview={() => setActiveScreen('print_preview')}
-                onCancelOrderFlow={() => setActiveScreen('home')}
+                onProceedToPayment={(doc, updatedPrefs) => {
+                  setActiveDoc(doc);
+                  setPreferences(updatedPrefs);
+                  setActiveScreen('payment');
+                  window.scrollTo({ top: 0, behavior: 'auto' });
+                }}
                 onBack={() => setActiveScreen('shop_details')}
               />
             )}
@@ -870,12 +872,18 @@ export default function App() {
                 deliveryMethod={deliveryMethod}
                 deliveryFee={deliveryFee}
                 onOrderCreated={handleOrderCreated}
-                onBack={() => setActiveScreen('print_preview')}
+                onBack={() => setActiveScreen('upload')}
                 onGoHome={() => setActiveScreen('home')}
                 activeOrder={activeScreen === 'order_tracking' ? activeOrder : null}
                 onCancelActiveOrder={handleCancelActiveOrder}
                 onSubmitReview={handleReviewSubmit}
                 onUpdateOrderStatus={handleUpdateOrderStatus}
+                onUpdatePreferences={setPreferences}
+                existingOrders={activeOrder ? [activeOrder] : []}
+                onChangeDelivery={(method, fee) => {
+                  setDeliveryMethod(method);
+                  setDeliveryFee(fee);
+                }}
               />
             )}
             </div>
@@ -906,32 +914,29 @@ export default function App() {
         />
       )}
 
-      {/* User Profile & Account Setup Modal */}
-      {showProfileModal && (
-        <UserProfileModal
-          profile={userProfile}
-          onSaveProfile={(updated) => {
-            setUserProfile(updated);
-            if (authUser) {
-              saveUserProfile(authUser.uid, updated).catch((e) =>
-                console.warn('Firestore profile save warning:', e)
-              );
-            }
-          }}
-          onClose={() => setShowProfileModal(false)}
-          orders={activeOrder ? [activeOrder] : []}
-          isDarkMode={isDarkMode}
-          onToggleTheme={toggleTheme}
-          isSignedIn={Boolean(authUser)}
-          authEmail={authUser?.email}
-          onSignInGoogle={() => {
-            signInWithGoogle().catch((e) => console.warn('Google sign-in cancelled/failed:', e));
-          }}
-          onSignOut={() => {
-            signOutUser().catch((e) => console.warn('Sign-out failed:', e));
-          }}
-        />
-      )}
+      {/* User Profile Slide-Over Drawer */}
+      <UserProfileModal
+        isOpen={showProfileModal}
+        profile={userProfile}
+        onSaveProfile={(updated) => {
+          setUserProfile(updated);
+          if (authUser) {
+            saveUserProfile(authUser.uid, updated).catch((e) =>
+              console.warn('Firestore profile save warning:', e)
+            );
+          }
+        }}
+        onClose={() => setShowProfileModal(false)}
+        orders={activeOrder ? [activeOrder] : []}
+        isSignedIn={Boolean(authUser)}
+        authEmail={authUser?.email}
+        onSignInGoogle={() => {
+          signInWithGoogle().catch((e) => console.warn('Google sign-in cancelled/failed:', e));
+        }}
+        onSignOut={() => {
+          signOutUser().catch((e) => console.warn('Sign-out failed:', e));
+        }}
+      />
 
       {/* Role Selection Modal (Screen 0.5) */}
       <RoleSelectModal

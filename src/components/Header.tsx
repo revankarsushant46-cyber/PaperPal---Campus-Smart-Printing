@@ -315,14 +315,25 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         )}
 
-        {/* Wordmark */}
+        {/* Brand Logo Lockup: Sunglasses Paperclip Mark + Crisp Wordmark */}
         <button
           type="button"
           onClick={onGoHome}
-          className="flex items-baseline text-2xl font-extrabold tracking-tight select-none text-left cursor-pointer shrink-0 whitespace-nowrap"
+          aria-label="PaperPal Home"
+          className="flex items-center gap-1.5 select-none cursor-pointer shrink-0 rounded-md px-0.5 transition-opacity hover:opacity-90"
         >
-          <span className="text-slate-900 dark:text-white font-baloo">Paper</span>
-          <span className="text-teal-600 dark:text-teal-400 font-baloo">Pal</span>
+          <span className="w-8 h-9 overflow-hidden flex items-start justify-center rounded-md dark:bg-white/95 dark:p-0.5 shrink-0">
+            <img
+              src="/assets/aistudio/PaperPal_be8544a9.png"
+              alt=""
+              aria-hidden="true"
+              className="w-12 h-12 max-w-none object-contain object-top -mt-0.5 mix-blend-multiply dark:mix-blend-normal"
+            />
+          </span>
+          <span className="flex items-baseline text-2xl font-extrabold tracking-tight whitespace-nowrap">
+            <span className="text-slate-900 dark:text-white font-baloo">Paper</span>
+            <span className="text-teal-600 dark:text-teal-400 font-baloo">Pal</span>
+          </span>
         </button>
 
         {/* Search Bar */}

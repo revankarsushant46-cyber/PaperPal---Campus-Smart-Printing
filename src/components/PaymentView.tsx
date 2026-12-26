@@ -14,7 +14,15 @@ import {
   Check,
   Minus,
   Plus,
+  Lock,
+  PackageCheck,
+  Bike,
+  Layers,
 } from 'lucide-react';
+import {
+  computeMergedDeliverySummary,
+  MergeableOrderSummary,
+} from '../utils/documentPreviewModel';
 
 interface PaymentViewProps {
   shop: Shop;
@@ -29,6 +37,9 @@ interface PaymentViewProps {
   onCancelActiveOrder?: (orderId: string) => void;
   onSubmitReview?: (review: { rating: number; comment?: string; tags?: string[] }) => void;
   onUpdateOrderStatus?: (orderId: string, status: any) => void;
+  onUpdatePreferences?: (prefs: PrintPreferences) => void;
+  existingOrders?: Order[];
+  onChangeDelivery?: (method: 'pickup' | 'quick_commerce', fee: number) => void;
 }
 
 export const PaymentView: React.FC<PaymentViewProps> = ({
@@ -44,15 +55,51 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
   onCancelActiveOrder,
   onSubmitReview,
   onUpdateOrderStatus,
+  onUpdatePreferences,
+  existingOrders = [],
+  onChangeDelivery,
 }) => {
   const [selectedUpiApp, setSelectedUpiApp] = useState<'gpay' | 'phonepe' | 'paytm' | 'qr'>('gpay');
   const [isProcessing, setIsProcessing] = useState(false);
   const [copiedOtp, setCopiedOtp] = useState(false);
 
   const [isBulkMode, setIsBulkMode] = useState<boolean>(preferences.isBulkMode);
+  const [isSensitive, setIsSensitive] = useState<boolean>(preferences.isSensitive);
+  const [localMethod, setLocalMethod] = useState<'pickup' | 'quick_commerce'>(deliveryMethod);
+  const [selectedMergeIds, setSelectedMergeIds] = useState<string[]>([]);
   const [xeroxCopies, setXeroxCopies] = useState<number>(
     preferences.isBulkMode && preferences.copies > 1 ? preferences.copies - 1 : 4
   );
+
+  // Mergeable active orders (real active orders + fallback campus demo slot if empty)
+  const mergeableOrders: MergeableOrderSummary[] = React.useMemo(() => {
+    const activeReal = existingOrders
+      .filter((o) => o.status === 'queued' || o.status === 'printing' || o.status === 'ready')
+      .map((o) => ({
+        id: o.id,
+        orderNumber: o.orderNumber,
+        docName: o.file.name,
+        shopName: o.shopName,
+        pages: o.file.pageCount,
+        status: o.status as 'queued' | 'printing' | 'ready',
+        deliveryFeeSaved: 15,
+      }));
+    if (activeReal.length > 0) return activeReal;
+    return [
+      {
+        id: 'demo-merge-1',
+        orderNumber: 'PP-8492',
+        docName: 'OS_Lecture_Slides_Unit3.pdf',
+        shopName: shop.name,
+        pages: 18,
+        status: 'queued',
+        deliveryFeeSaved: 15,
+      },
+    ];
+  }, [existingOrders, shop.name]);
+
+  const selectedMergeOrders = mergeableOrders.filter((o) => selectedMergeIds.includes(o.id));
+  const baseDeliveryFee = localMethod === 'quick_commerce' ? (deliveryFee > 0 ? deliveryFee : 15) : 0;
 
   const maxBulkPagesPerCopy = 10;
   const isPageExceeded = doc.pageCount > maxBulkPagesPerCopy;
@@ -84,7 +131,27 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
   if (preferences.binding === 'spiral') bindingFee = 25 * effectiveCopies;
   if (preferences.binding === 'staple') bindingFee = 2 * effectiveCopies;
 
-  const totalAmount = printSubtotal + bindingFee + deliveryFee;
+  const preMergeTotal = printSubtotal + bindingFee + baseDeliveryFee;
+  const mergeSummary = computeMergedDeliverySummary(
+    preMergeTotal,
+    baseDeliveryFee,
+    localMethod,
+    selectedMergeOrders
+  );
+  const effectiveDeliveryFee = mergeSummary.deliveryFee;
+  const totalAmount = mergeSummary.finalTotal;
+
+  const toggleMergeOrder = (id: string) => {
+    setSelectedMergeIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const handleSelectFulfillment = (next: 'pickup' | 'quick_commerce') => {
+    setLocalMethod(next);
+    const fee = next === 'quick_commerce' ? 15 : 0;
+    onChangeDelivery?.(next, fee);
+  };
 
   const handlePayNow = () => {
     setIsProcessing(true);
@@ -103,21 +170,26 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
         preferences: {
           ...preferences,
           isBulkMode,
+          isSensitive,
           copies: effectiveCopies,
         },
-        deliveryMethod,
-        deliveryFee,
+        deliveryMethod: localMethod,
+        deliveryFee: effectiveDeliveryFee,
         subtotal: printSubtotal + bindingFee,
         bulkDiscount,
         totalAmount,
         status: 'queued',
-        pickupRackNumber: deliveryMethod === 'pickup' ? 'Rack #04' : undefined,
-        privacyEnvelope: preferences.isSensitive,
+        pickupRackNumber: localMethod === 'pickup' ? 'Rack #04' : undefined,
+        privacyEnvelope: isSensitive,
         collectionOtp: randomOtp,
         createdAt: new Date().toISOString(),
-        estimatedReadyTime: 'In ~4 mins',
+        estimatedReadyTime: localMethod === 'quick_commerce' ? 'In ~10 mins' : 'In ~4 mins',
         upiTransactionId: `UPI-${Math.floor(100000000000 + Math.random() * 900000000000)}`,
         canCancel: true,
+        mergedOrderNumbers:
+          localMethod === 'quick_commerce' && selectedMergeOrders.length > 0
+            ? selectedMergeOrders.map((o) => o.orderNumber)
+            : undefined,
       };
 
       fetch('/api/orders', {
@@ -229,6 +301,14 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                     : 'Hostel Quick-Commerce Delivery'}
                 </span>
               </div>
+              {activeOrder.mergedOrderNumbers && activeOrder.mergedOrderNumbers.length > 0 && (
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-slate-500 dark:text-slate-400">Merged Bundle</span>
+                  <span className="font-semibold text-teal-700 dark:text-teal-300 tabular-nums">
+                    +{activeOrder.mergedOrderNumbers.join(', ')}
+                  </span>
+                </div>
+              )}
 
               <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3">
                 <div className="text-xs text-slate-500 dark:text-slate-400">
@@ -462,6 +542,168 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
             )}
           </div>
 
+          {/* Sensitive Document Privacy Toggle (moved from Upload page) */}
+          <div className={`p-5 sm:p-6 rounded-lg border transition-colors space-y-2 ${
+            isSensitive
+              ? 'bg-teal-950/90 dark:bg-teal-950/60 border-teal-500/70 text-white'
+              : 'bg-white dark:bg-[#101920] border-slate-200 dark:border-slate-800 shadow-xs'
+          }`}>
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <div className={`w-9 h-9 rounded-md flex items-center justify-center shrink-0 ${
+                  isSensitive
+                    ? 'bg-teal-400/20 text-teal-300'
+                    : 'bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 border border-sky-200/70 dark:border-sky-800/60'
+                }`}>
+                  <Lock className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className={`text-base font-bold ${isSensitive ? 'text-white' : 'text-slate-900 dark:text-white'}`}>
+                    Sensitive Document Privacy
+                  </h3>
+                  <p className={`text-xs mt-0.5 leading-relaxed ${isSensitive ? 'text-teal-100/85' : 'text-slate-500 dark:text-slate-400'}`}>
+                    Blind QR print sealed in a tamper-evident envelope with 4-digit OTP release for IDs, resumes &amp; transcripts.
+                  </p>
+                </div>
+              </div>
+              <label className="relative inline-flex items-center cursor-pointer shrink-0 mt-1">
+                <input
+                  type="checkbox"
+                  checked={isSensitive}
+                  onChange={(e) => {
+                    const next = e.target.checked;
+                    setIsSensitive(next);
+                    onUpdatePreferences?.({ ...preferences, isSensitive: next });
+                  }}
+                  className="sr-only peer"
+                />
+                <div className="w-11 h-6 bg-slate-200 dark:bg-slate-700 rounded-full peer peer-checked:bg-teal-500 after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-5" />
+              </label>
+            </div>
+          </div>
+
+          {/* Fulfillment Mode: Walk & Collect vs Quick Commerce (with Multi-Order Bulk Merge!) */}
+          <div className="p-5 sm:p-6 rounded-lg bg-white dark:bg-[#101920] border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                  Pickup or Quick Commerce Delivery
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Walk over to collect free from your rack, or bundle orders into one hostel drop.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => handleSelectFulfillment('pickup')}
+                className={`p-4 rounded-md border text-left transition-all cursor-pointer flex items-start gap-3 ${
+                  localMethod === 'pickup'
+                    ? 'bg-teal-50/70 dark:bg-teal-950/40 border-teal-600 dark:border-teal-400 ring-1 ring-teal-500/20'
+                    : 'bg-slate-50/60 dark:bg-[#091218] border-slate-200 dark:border-slate-700 hover:border-teal-500'
+                }`}
+              >
+                <div className="w-9 h-9 rounded-md bg-teal-600/10 dark:bg-teal-400/15 text-teal-700 dark:text-teal-300 flex items-center justify-center shrink-0">
+                  <PackageCheck className="w-4 h-4" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-bold text-slate-900 dark:text-white">
+                      Walk &amp; Collect
+                    </span>
+                    <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                      Free
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    {shop.walkTime} · Zero-wait Rack #04
+                  </p>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSelectFulfillment('quick_commerce')}
+                className={`p-4 rounded-md border text-left transition-all cursor-pointer flex items-start gap-3 ${
+                  localMethod === 'quick_commerce'
+                    ? 'bg-sky-50/70 dark:bg-sky-950/40 border-sky-600 dark:border-sky-400 ring-1 ring-sky-500/20'
+                    : 'bg-slate-50/60 dark:bg-[#091218] border-slate-200 dark:border-slate-700 hover:border-sky-500'
+                }`}
+              >
+                <div className="w-9 h-9 rounded-md bg-sky-600/10 dark:bg-sky-400/15 text-sky-700 dark:text-sky-300 flex items-center justify-center shrink-0">
+                  <Bike className="w-4 h-4" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-bold text-slate-900 dark:text-white">
+                      Quick Commerce
+                    </span>
+                    <span className="text-xs font-bold text-slate-900 dark:text-white tabular-nums">
+                      ₹{selectedMergeOrders.length > 0 ? 10 : 15}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Hostel drop · Merge multiple orders
+                  </p>
+                </div>
+              </button>
+            </div>
+
+            {localMethod === 'quick_commerce' && (
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-100">
+                    <Layers className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                    <span>Merge into one bulk delivery</span>
+                  </div>
+                  {mergeSummary.mergeFeeSaved > 0 && (
+                    <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                      Saving ₹{mergeSummary.mergeFeeSaved}
+                    </span>
+                  )}
+                </div>
+
+                <div className="space-y-2">
+                  {mergeableOrders.map((item) => {
+                    const checked = selectedMergeIds.includes(item.id);
+                    return (
+                      <label
+                        key={item.id}
+                        className={`flex items-center justify-between gap-3 p-3 rounded-md border cursor-pointer transition-colors ${
+                          checked
+                            ? 'bg-teal-50/70 dark:bg-teal-950/35 border-teal-500'
+                            : 'bg-slate-50/70 dark:bg-[#091218] border-slate-200 dark:border-slate-700 hover:border-teal-400'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleMergeOrder(item.id)}
+                            className="w-4 h-4 accent-teal-600 rounded cursor-pointer shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                              {item.orderNumber} · {item.docName}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                              {item.shopName} · {item.pages} pgs · {item.status}
+                            </div>
+                          </div>
+                        </div>
+                        <span className="text-[11px] font-bold text-teal-700 dark:text-teal-300 shrink-0 tabular-nums">
+                          {checked ? 'Bundled' : '+ Merge'}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
           {/* UPI Method Selector */}
           <div className="bg-white dark:bg-[#101920] rounded-lg border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-xs space-y-3">
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
@@ -522,11 +764,19 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                 </div>
               )}
               <div className="flex items-center justify-between">
-                <span>Fulfillment ({deliveryMethod === 'pickup' ? 'Pickup' : 'Delivery'})</span>
+                <span>
+                  Fulfillment ({localMethod === 'pickup' ? 'Walk & Collect' : 'Quick Commerce'})
+                </span>
                 <span className="font-medium text-slate-900 dark:text-white">
-                  {deliveryFee === 0 ? 'Free' : `+₹${deliveryFee.toFixed(2)}`}
+                  {effectiveDeliveryFee === 0 ? 'Free' : `+₹${effectiveDeliveryFee.toFixed(2)}`}
                 </span>
               </div>
+              {localMethod === 'quick_commerce' && selectedMergeOrders.length > 0 && (
+                <div className="flex items-center justify-between text-emerald-700 dark:text-emerald-400 font-medium">
+                  <span>Merged bundle ({mergeSummary.totalBundledDocs} orders)</span>
+                  <span>-₹{mergeSummary.mergeFeeSaved.toFixed(0)} fee saved</span>
+                </div>
+              )}
             </div>
 
             <div className="pt-4 border-t border-slate-200 dark:border-slate-700 flex items-baseline justify-between">
@@ -563,7 +813,7 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                 onClick={onBack}
                 className="w-full py-2.5 text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
               >
-                ← Back to Preview
+                ← Back to Upload &amp; Review
               </button>
             </div>
           </div>

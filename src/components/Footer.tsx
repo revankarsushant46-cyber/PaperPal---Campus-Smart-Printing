@@ -19,9 +19,12 @@ export const Footer: React.FC<FooterProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 lg:gap-10 pb-8 border-b border-slate-800/80">
           {/* Col 1: Brand */}
           <div className="space-y-3">
-            <div className="flex items-baseline text-2xl font-extrabold tracking-tight select-none">
-              <span className="text-white font-baloo">Paper</span>
-              <span className="text-teal-400 font-baloo">Pal</span>
+            <div className="flex items-center select-none">
+              <img
+                src="/assets/aistudio/PaperPal_be8544a9.png"
+                alt="PaperPal"
+                className="h-12 w-auto object-contain bg-white/95 rounded-md px-2 py-1"
+              />
             </div>
             <p className="text-sm text-slate-400 leading-relaxed max-w-sm">
               Digitizing campus printing — eliminating the 8:45 AM xerox rush, optimizing bulk print costs, and connecting local print hubs with automated escrow routing.

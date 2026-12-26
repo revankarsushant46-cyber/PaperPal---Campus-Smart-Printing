@@ -53,12 +53,16 @@ export interface PrintPreferences {
 }
 
 export interface PreFlightIssue {
+  id?: string;
   type: 'typo' | 'margin' | 'blank_page' | 'low_res' | 'color_overflow';
   severity: 'warning' | 'error' | 'info';
   pageNumber?: number;
   title: string;
   description: string;
   suggestedFix: string;
+  originalText?: string;
+  replacementText?: string;
+  highlightZone?: 'title' | 'subtitle' | 'body_1' | 'body_2' | 'equation' | 'footer';
 }
 
 export interface PreFlightReport {
@@ -113,6 +117,7 @@ export interface Order {
   isReviewed?: boolean;
   rating?: number;
   reviewComment?: string;
+  mergedOrderNumbers?: string[];
 }
 
 export interface ShopReview {

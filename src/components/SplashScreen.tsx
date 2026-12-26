@@ -169,16 +169,27 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onStart, onSelectRol
 
       {/* Fixed frosted-glass top navigation */}
       <header className="fixed top-0 inset-x-0 z-50 w-full px-4 sm:px-6 lg:px-10 h-16 flex items-center justify-between border-b border-slate-900/10 dark:border-slate-700/60 bg-[#f6f4ef]/65 dark:bg-[#0b1217]/65 backdrop-blur-xl backdrop-saturate-150 shadow-[0_1px_12px_rgba(15,23,42,0.04)]">
-        <div className="flex items-center gap-8">
+        <div className="flex items-center gap-6 sm:gap-8">
           <a
             href="#"
             onClick={() => setActiveNav('')}
-            className="flex items-baseline text-2xl font-extrabold tracking-tight select-none"
+            aria-label="PaperPal Home"
+            className="flex items-center gap-1.5 select-none shrink-0"
           >
-            <span className="text-slate-900 dark:text-white font-baloo">Paper</span>
-            <span className="text-teal-600 dark:text-teal-400 font-baloo">Pal</span>
+            <span className="w-8 h-9 overflow-hidden flex items-start justify-center rounded-md dark:bg-white/95 dark:p-0.5 shrink-0">
+              <img
+                src="/assets/aistudio/PaperPal_be8544a9.png"
+                alt=""
+                aria-hidden="true"
+                className="w-12 h-12 max-w-none object-contain object-top -mt-0.5 mix-blend-multiply dark:mix-blend-normal"
+              />
+            </span>
+            <span className="flex items-baseline text-2xl font-extrabold tracking-tight whitespace-nowrap">
+              <span className="text-slate-900 dark:text-white font-baloo">Paper</span>
+              <span className="text-teal-600 dark:text-teal-400 font-baloo">Pal</span>
+            </span>
           </a>
-          <nav className="hidden md:flex items-center gap-6 text-xs text-slate-600 dark:text-slate-400">
+          <nav className="hidden md:flex items-center gap-5 text-xs text-slate-600 dark:text-slate-400">
             {NAV_ITEMS.map((item) => {
               const isSelected = activeNav === item.id;
               return (
@@ -186,19 +197,34 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onStart, onSelectRol
                   key={item.id}
                   href={`#${item.id}`}
                   onClick={() => setActiveNav(item.id)}
-                  className={`inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
-                    isSelected
-                      ? 'font-bold text-slate-950 dark:text-white'
-                      : 'font-medium hover:text-slate-900 dark:hover:text-white'
-                  }`}
+                  className="inline-flex items-center gap-1 whitespace-nowrap transition-colors duration-150 py-1 hover:text-slate-950 dark:hover:text-white"
                 >
-                  <span>{item.label}</span>
-                  {isSelected && (
+                  {/* Stack normal & bold text in the same grid cell so width never shifts on selection */}
+                  <span className="inline-grid items-center justify-items-start">
+                    <span
+                      aria-hidden="true"
+                      className="col-start-1 row-start-1 font-bold invisible select-none pointer-events-none"
+                    >
+                      {item.label}
+                    </span>
+                    <span
+                      className={`col-start-1 row-start-1 transition-colors duration-150 ${
+                        isSelected
+                          ? 'font-bold text-slate-950 dark:text-white'
+                          : 'font-medium text-slate-600 dark:text-slate-400'
+                      }`}
+                    >
+                      {item.label}
+                    </span>
+                  </span>
+                  <span className="inline-flex items-center justify-center w-3.5 h-3.5 shrink-0">
                     <Paperclip
-                      className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0 -rotate-12"
+                      className={`w-3.5 h-3.5 text-teal-600 dark:text-teal-400 -rotate-12 transition-all duration-150 ${
+                        isSelected ? 'opacity-100 scale-100' : 'opacity-0 scale-50 pointer-events-none'
+                      }`}
                       aria-hidden="true"
                     />
-                  )}
+                  </span>
                 </a>
               );
             })}
@@ -639,9 +665,12 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onStart, onSelectRol
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-10 pb-10 border-b border-slate-800/90">
           {/* Brand Column */}
           <div className="lg:col-span-4 space-y-3.5">
-            <div className="flex items-baseline text-2xl font-extrabold tracking-tight select-none">
-              <span className="text-white font-baloo">Paper</span>
-              <span className="text-teal-400 font-baloo">Pal</span>
+            <div className="flex items-center select-none">
+              <img
+                src="/assets/aistudio/PaperPal_be8544a9.png"
+                alt="PaperPal"
+                className="h-12 w-auto object-contain bg-white/95 rounded-md px-2 py-1"
+              />
             </div>
             <p className="text-sm text-slate-400 leading-relaxed max-w-sm">
               Digitizing campus printing — eliminating rush-hour queues, unlocking bulk student pricing, and connecting local print hubs with automated escrow routing.
