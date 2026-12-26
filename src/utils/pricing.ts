@@ -1,4 +1,4 @@
-import { Shop, PrintPreferences } from '../types';
+import type { Shop, PrintPreferences } from '../types';
 
 export interface PrintEstimate {
   totalPrice: number;

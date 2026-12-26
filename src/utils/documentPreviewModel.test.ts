@@ -4,7 +4,7 @@ import {
   getEnrichedIssuesForDocument,
   buildPreviewPage,
   computeMergedDeliverySummary,
-} from './documentPreviewModel';
+} from './documentPreviewModel.ts';
 
 test('ML report surfaces clickable spelling issues matching page text', () => {
   const issues = getEnrichedIssuesForDocument('Machine_Learning_Project_Report_v2.pdf', 14, 'typo_warning');

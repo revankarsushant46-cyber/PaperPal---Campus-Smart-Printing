@@ -1,5 +1,5 @@
-import { PreFlightReport } from '../types';
-import { applyReportEnrichment } from '../utils/documentPreviewModel';
+import type { PreFlightReport } from '../types';
+import { applyReportEnrichment } from '../utils/documentPreviewModel.ts';
 
 export async function runPreflightScan(
   fileName: string,

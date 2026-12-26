@@ -1,4 +1,4 @@
-import { PreFlightIssue, PreFlightReport } from '../types';
+import type { PreFlightIssue, PreFlightReport } from '../types';
 
 export interface PreviewPageSection {
   zone: 'title' | 'subtitle' | 'body_1' | 'body_2' | 'equation' | 'footer';
