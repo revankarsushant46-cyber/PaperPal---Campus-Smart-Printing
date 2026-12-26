@@ -1,41 +1,32 @@
-name: PaperPal CI/CD
-
+name: PaperPal CI
 on:
   push:
-    branches: [main, develop]
+    branches: [main, develop, "qa/**"]
   pull_request:
     branches: [main, develop]
-
+permissions:
+  contents: read
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
-
 jobs:
   verify:
-    name: Type-check & Build
+    name: Unit tests, type-check & build
     runs-on: ubuntu-latest
-
+    timeout-minutes: 10
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
-
-      - name: Install dependencies
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci
-          else
-            npm install --no-audit --no-fund
-          fi
-
-      - name: Type-check (lint)
-        run: npm run lint
-
+      - name: Offline unit tests
+        run: npm test
+      - uses: oven-sh/setup-bun@v2
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile
+      - name: Type-check
+        run: bun run lint
       - name: Build production bundle
-        run: npm run build
+        run: bun run build
         env:
           NODE_ENV: production
