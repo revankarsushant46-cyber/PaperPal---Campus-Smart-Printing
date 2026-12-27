@@ -3,6 +3,7 @@ import express, { Request, Response } from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, Type } from '@google/genai';
+import { createOtpService } from './server/otpService';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -25,8 +26,19 @@ if (process.env.GEMINI_API_KEY) {
   });
 }
 
+const IS_STRICT_PROD =
+  process.env.NODE_ENV === 'production' || process.env.VITE_APP_MODE === 'production';
+
+const otpService = createOtpService({
+  secret: process.env.OTP_SECRET,
+  isProduction: IS_STRICT_PROD,
+  hasEmailProvider: Boolean(process.env.OTP_EMAIL_API_KEY),
+  hasSmsProvider: Boolean(process.env.OTP_SMS_API_KEY),
+});
+
 // In-memory shared state for orders and shop settlements
-let globalOrders: any[] = [
+// Strict production mode starts completely empty; dev mode seeds sample orders for testing.
+let globalOrders: any[] = IS_STRICT_PROD ? [] : [
   {
     id: 'ord-101',
     orderNumber: 'PP-8492',
@@ -110,6 +122,28 @@ let globalOrders: any[] = [
     canCancel: false,
   },
 ];
+
+// Production-grade OTP Verification API (HMAC-hashed, expiring, attempt-limited)
+app.post('/api/auth/otp/send', (req: Request, res: Response) => {
+  const { channel, target, role } = req.body || {};
+  const result = otpService.sendOtp({
+    channel: channel === 'phone' ? 'phone' : 'email',
+    target: typeof target === 'string' ? target : '',
+    role: role === 'shop_owner' ? 'shop_owner' : 'student',
+  });
+  return res.status(result.status).json(result);
+});
+
+app.post('/api/auth/otp/verify', (req: Request, res: Response) => {
+  const { channel, target, role, code } = req.body || {};
+  const result = otpService.verifyOtp({
+    channel: channel === 'phone' ? 'phone' : 'email',
+    target: typeof target === 'string' ? target : '',
+    role: role === 'shop_owner' ? 'shop_owner' : 'student',
+    code: typeof code === 'string' ? code : '',
+  });
+  return res.status(result.status).json(result);
+});
 
 // Pre-flight check endpoint
 app.post('/api/preflight', async (req: Request, res: Response) => {
@@ -295,18 +329,26 @@ app.post('/api/orders/:id/verify-otp', (req: Request, res: Response) => {
 let registeredShops: any[] = [];
 
 app.post('/api/shops', (req: Request, res: Response) => {
-  const { name, address, phone, upiId, services, openHours } = req.body || {};
+  const { name, address, phone, upiId, services, openHours, email, emailToken, phoneToken } = req.body || {};
   const trimmedName = typeof name === 'string' ? name.trim() : '';
   const trimmedAddress = typeof address === 'string' ? address.trim() : '';
   const cleanPhoneDigits = typeof phone === 'string' ? phone.replace(/[^0-9]/g, '') : '';
   const trimmedUpi = typeof upiId === 'string' ? upiId.trim() : '';
   const servicesList = Array.isArray(services) ? services : [];
+  const emailVerified = Boolean(
+    typeof emailToken === 'string' && otpService.verifyReceiptToken(emailToken)?.channel === 'email'
+  );
+  const phoneVerified = Boolean(
+    typeof phoneToken === 'string' && otpService.verifyReceiptToken(phoneToken)?.channel === 'phone'
+  );
 
   const checks = {
     locationValid: trimmedAddress.length >= 5,
     phoneValid: cleanPhoneDigits.length >= 10,
     upiValid: /^[\w.\-]{2,}@[a-zA-Z]{2,}$/.test(trimmedUpi),
     catalogValid: servicesList.length > 0,
+    emailVerified,
+    phoneVerified,
   };
 
   if (!trimmedName || !checks.locationValid || !checks.phoneValid || !checks.upiValid) {
@@ -314,6 +356,14 @@ app.post('/api/shops', (req: Request, res: Response) => {
       success: false,
       checks,
       error: 'Please verify shop name, campus location, phone number, and UPI VPA.',
+    });
+  }
+
+  if (IS_STRICT_PROD && (!emailVerified || !phoneVerified)) {
+    return res.status(403).json({
+      success: false,
+      checks,
+      error: 'Verify both shop email and phone number via OTP before registering in production.',
     });
   }
 

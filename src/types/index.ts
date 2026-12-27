@@ -32,12 +32,31 @@ export interface Shop {
   mapsQuery: string;
 }
 
+export interface GeoCoords {
+  lat: number;
+  lng: number;
+}
+
+export interface PlaceSelection {
+  address: string;
+  lat: number;
+  lng: number;
+  placeId?: string;
+  displayName?: string;
+}
+
 export interface UserProfile {
   name: string;
   phone: string;
   email: string;
   rollNumber: string;
   hostelRoom: string;
+  deliveryAddress?: string;
+  deliveryCoords?: GeoCoords;
+  deliveryPlaceId?: string;
+  emailVerified?: boolean;
+  phoneVerified?: boolean;
+  onboardingComplete?: boolean;
   hasRegisteredShop?: boolean;
   registeredShopId?: string;
 }
@@ -106,6 +125,14 @@ export interface PreFlightReport {
   autoNormalized: boolean;
 }
 
+export interface PhotoBundleItem {
+  id: string;
+  name: string;
+  size: string;
+  previewUrl: string;
+  preferences: PrintPreferences;
+}
+
 export interface UploadedDoc {
   id: string;
   name: string;
@@ -117,6 +144,7 @@ export interface UploadedDoc {
   croppedBorders: boolean;
   excludedPages: number[];
   preflight?: PreFlightReport;
+  photoItems?: PhotoBundleItem[];
 }
 
 export type OrderStatus = 'queued' | 'free_edit_hold' | 'printing' | 'ready' | 'delivered' | 'cancelled';
@@ -127,6 +155,7 @@ export interface Order {
   shopId: string;
   shopName: string;
   shopAddress: string;
+  shopCoords?: GeoCoords;
   userEmail: string;
   userName: string;
   file: UploadedDoc;
@@ -149,6 +178,8 @@ export interface Order {
   reviewComment?: string;
   mergedOrderNumbers?: string[];
   deliveryAddress?: string;
+  deliveryCoords?: GeoCoords;
+  deliveryPlaceId?: string;
 }
 
 export interface ShopReview {

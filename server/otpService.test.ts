@@ -1,0 +1,117 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createOtpService, normalizeOtpTarget } from './otpService.ts';
+import {
+  resolveAppMode,
+  buildGoogleMapsSearchUrl,
+  buildGoogleMapsDirectionsUrl,
+} from '../src/utils/envConfig.ts';
+
+test('normalizeOtpTarget validates email and phone strictly', () => {
+  assert.equal(normalizeOtpTarget('email', '  Student@Campus.EDU '), 'student@campus.edu');
+  assert.equal(normalizeOtpTarget('email', 'bad-email'), null);
+  assert.equal(normalizeOtpTarget('phone', '+91 98765 43210'), '919876543210');
+  assert.equal(normalizeOtpTarget('phone', '12345'), null);
+});
+
+test('OTP service issues dev preview code, enforces cooldown, verifies & issues signed receipt', () => {
+  let clock = 1_000_000;
+  const svc = createOtpService({
+    secret: 'unit-test-ephemeral-secret',
+    isProduction: false,
+    hasEmailProvider: false,
+    hasSmsProvider: false,
+    now: () => clock,
+  });
+
+  const sent = svc.sendOtp({ channel: 'email', target: 'riya@campus.edu', role: 'student' });
+  assert.equal(sent.ok, true);
+  assert.equal(sent.deliveryMode, 'dev_preview');
+  assert.match(sent.previewCode || '', /^[0-9]{6}$/);
+
+  // Immediate resend blocked by 30s cooldown
+  const throttled = svc.sendOtp({ channel: 'email', target: 'riya@campus.edu', role: 'student' });
+  assert.equal(throttled.ok, false);
+  assert.equal(throttled.status, 429);
+
+  // Wrong code rejected
+  const wrong = svc.verifyOtp({
+    channel: 'email',
+    target: 'riya@campus.edu',
+    role: 'student',
+    code: '000000' === sent.previewCode ? '111111' : '000000',
+  });
+  assert.equal(wrong.ok, false);
+  assert.equal(wrong.status, 400);
+
+  // Valid code succeeds and returns verifiable receipt token
+  const ok = svc.verifyOtp({
+    channel: 'email',
+    target: 'riya@campus.edu',
+    role: 'student',
+    code: sent.previewCode!,
+  });
+  assert.equal(ok.ok, true);
+  assert.ok(ok.verificationToken);
+
+  const decoded = svc.verifyReceiptToken(ok.verificationToken!);
+  assert.deepEqual(decoded, {
+    channel: 'email',
+    role: 'student',
+    target: 'riya@campus.edu',
+  });
+
+  // Tampered receipt rejected
+  assert.equal(svc.verifyReceiptToken(`${ok.verificationToken}x`), null);
+});
+
+test('OTP service never leaks previewCode in production without provider', () => {
+  const prodSvc = createOtpService({
+    secret: 'unit-test-prod-secret',
+    isProduction: true,
+    hasEmailProvider: false,
+    hasSmsProvider: false,
+  });
+
+  const res = prodSvc.sendOtp({ channel: 'phone', target: '+91 9876543210', role: 'shop_owner' });
+  assert.equal(res.ok, false);
+  assert.equal(res.status, 503);
+  assert.equal(res.previewCode, undefined);
+});
+
+test('OTP service expires codes after 5 minutes', () => {
+  let clock = 2_000_000;
+  const svc = createOtpService({
+    secret: 'unit-test-ttl-secret',
+    isProduction: false,
+    now: () => clock,
+  });
+  const sent = svc.sendOtp({ channel: 'phone', target: '+91 9876543210', role: 'student' });
+  assert.equal(sent.ok, true);
+  clock += 5 * 60 * 1000 + 1;
+
+  const expired = svc.verifyOtp({
+    channel: 'phone',
+    target: '+91 9876543210',
+    role: 'student',
+    code: sent.previewCode!,
+  });
+  assert.equal(expired.ok, false);
+  assert.equal(expired.status, 410);
+});
+
+test('resolveAppMode & Google Maps redirect URL helpers behave accurately', () => {
+  assert.equal(resolveAppMode('production', false), 'production');
+  assert.equal(resolveAppMode('dev', true), 'dev');
+  assert.equal(resolveAppMode('', true), 'production');
+  assert.equal(resolveAppMode('', false), 'dev');
+
+  assert.equal(
+    buildGoogleMapsSearchUrl('MG Road, Bengaluru'),
+    'https://www.google.com/maps/search/?api=1&query=MG%20Road%2C%20Bengaluru'
+  );
+  assert.equal(
+    buildGoogleMapsDirectionsUrl('Campus Xerox', 'Hostel Quad 4'),
+    'https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=Campus+Xerox&destination=Hostel+Quad+4'
+  );
+});

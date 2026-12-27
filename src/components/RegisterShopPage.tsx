@@ -19,8 +19,11 @@ import {
   Sparkles,
   CheckCircle2,
   AlertCircle,
+  Mail,
 } from 'lucide-react';
 import { Shop, PrintType } from '../types';
+import { OtpVerifyField } from './OtpVerifyField';
+import { AddressAutocompleteInput } from './AddressAutocompleteInput';
 import origamiPrintShop from '../assets/images/origami_print_shop_1798286093124.jpg';
 import origamiShopServices from '../assets/images/origami_shop_services_1798363176275.jpg';
 import origamiShopSchedule from '../assets/images/origami_shop_schedule_1798363174511.jpg';
@@ -131,8 +134,13 @@ export const RegisterShopPage: React.FC<RegisterShopPageProps> = ({
   // Phase 1 state
   const [shopName, setShopName] = useState('');
   const [address, setAddress] = useState('');
+  const [shopEmail, setShopEmail] = useState('');
   const [phone, setPhone] = useState('+91 ');
   const [upiId, setUpiId] = useState('');
+  const [emailVerified, setEmailVerified] = useState(false);
+  const [phoneVerified, setPhoneVerified] = useState(false);
+  const [emailToken, setEmailToken] = useState('');
+  const [phoneToken, setPhoneToken] = useState('');
   const [phaseError, setPhaseError] = useState<string | null>(null);
 
   // Phase 2 state
@@ -178,6 +186,7 @@ export const RegisterShopPage: React.FC<RegisterShopPageProps> = ({
 
   const handlePhase1Next = () => {
     const cleanPhoneDigits = phone.replace(/[^0-9]/g, '');
+    const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(shopEmail.trim());
     if (!shopName.trim()) {
       setPhaseError('Enter your print shop name to continue.');
       return;
@@ -186,12 +195,20 @@ export const RegisterShopPage: React.FC<RegisterShopPageProps> = ({
       setPhaseError('Enter a clear campus location or landmark (at least 5 characters).');
       return;
     }
+    if (!emailValid) {
+      setPhaseError('Enter a valid shop owner email address.');
+      return;
+    }
     if (cleanPhoneDigits.length < 10) {
       setPhaseError('Enter a valid 10-digit phone or WhatsApp number.');
       return;
     }
     if (!upiId.trim() || !upiId.includes('@')) {
       setPhaseError('Enter a valid settlement UPI VPA (e.g. yourshop@okhdfcbank).');
+      return;
+    }
+    if (!emailVerified || !phoneVerified) {
+      setPhaseError('Verify both shop email and phone number via OTP before continuing.');
       return;
     }
     goToPhase(2);
@@ -347,7 +364,14 @@ export const RegisterShopPage: React.FC<RegisterShopPageProps> = ({
     fetch('/api/shops', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...payload, upiId: upiId.trim(), services: enabledServices }),
+      body: JSON.stringify({
+        ...payload,
+        email: shopEmail.trim().toLowerCase(),
+        emailToken,
+        phoneToken,
+        upiId: upiId.trim(),
+        services: enabledServices,
+      }),
     }).catch(() => {
       // Non-fatal: client state & Firestore persist the shop cleanly
     });
@@ -631,22 +655,52 @@ export const RegisterShopPage: React.FC<RegisterShopPageProps> = ({
                     </div>
 
                     <div>
+                      <AddressAutocompleteInput
+                        id="shop-location-input"
+                        label="Campus Location / Landmark"
+                        value={address}
+                        onChangeText={(val) => {
+                          setAddress(val);
+                          setPhaseError(null);
+                        }}
+                        onSelectPlace={(place) => {
+                          setAddress(place.address);
+                          setPhaseError(null);
+                        }}
+                        placeholder="Search shop address or campus landmark..."
+                      />
+                    </div>
+
+                    <div>
                       <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5">
-                        Campus Location / Landmark
+                        Shop Email Address
                       </label>
                       <div className="relative">
-                        <MapPin className="w-4 h-4 text-sky-600 dark:text-sky-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <Mail className="w-4 h-4 text-sky-600 dark:text-sky-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                         <input
-                          type="text"
-                          value={address}
+                          type="email"
+                          value={shopEmail}
                           onChange={(e) => {
-                            setAddress(e.target.value);
+                            setShopEmail(e.target.value);
+                            setEmailVerified(false);
+                            setEmailToken('');
                             setPhaseError(null);
                           }}
-                          placeholder="e.g. North Gate Commercial Complex, Shop #04"
+                          placeholder="owner@yourprintshop.com"
                           className="w-full text-sm font-medium bg-slate-50 dark:bg-[#091218] text-slate-900 dark:text-white pl-9 pr-3 py-2.5 rounded-md border border-slate-200 dark:border-slate-700 focus:outline-hidden focus:bg-white dark:focus:bg-[#0f1920] focus:border-cyan-500 transition-colors"
                         />
                       </div>
+                      <OtpVerifyField
+                        channel="email"
+                        role="shop_owner"
+                        target={shopEmail}
+                        verified={emailVerified}
+                        onVerified={(token) => {
+                          setEmailVerified(true);
+                          setEmailToken(token);
+                          setPhaseError(null);
+                        }}
+                      />
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -661,12 +715,25 @@ export const RegisterShopPage: React.FC<RegisterShopPageProps> = ({
                             value={phone}
                             onChange={(e) => {
                               setPhone(e.target.value);
+                              setPhoneVerified(false);
+                              setPhoneToken('');
                               setPhaseError(null);
                             }}
                             placeholder="+91 98112 34567"
                             className="w-full text-sm font-medium bg-slate-50 dark:bg-[#091218] text-slate-900 dark:text-white pl-9 pr-3 py-2.5 rounded-md border border-slate-200 dark:border-slate-700 focus:outline-hidden focus:bg-white dark:focus:bg-[#0f1920] focus:border-cyan-500 transition-colors tabular-nums"
                           />
                         </div>
+                        <OtpVerifyField
+                          channel="phone"
+                          role="shop_owner"
+                          target={phone}
+                          verified={phoneVerified}
+                          onVerified={(token) => {
+                            setPhoneVerified(true);
+                            setPhoneToken(token);
+                            setPhaseError(null);
+                          }}
+                        />
                       </div>
 
                       <div>

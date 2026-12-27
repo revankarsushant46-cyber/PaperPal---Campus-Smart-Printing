@@ -1,12 +1,45 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
-import { getFirestore, doc, getDocFromServer } from 'firebase/firestore';
+import {
+  getFirestore,
+  initializeFirestore,
+  doc,
+  getDocFromServer,
+  type Firestore,
+} from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
+
+const hasRequiredFirebaseConfig = Boolean(
+  firebaseConfig?.projectId &&
+    firebaseConfig?.apiKey &&
+    firebaseConfig?.authDomain &&
+    firebaseConfig?.firestoreDatabaseId
+);
+
+if (!hasRequiredFirebaseConfig) {
+  console.error('Please check your Firebase configuration.');
+}
 
 const app = initializeApp(firebaseConfig);
 
-// Pass firestoreDatabaseId explicitly — never rely on (default)
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+// Pass firestoreDatabaseId explicitly — never rely on (default).
+// Force HTTP long-polling so buffering proxies, firewalls, or embedded iframes
+// cannot stall WebChannel streams into a 10-second offline timeout.
+let firestoreInstance: Firestore;
+try {
+  firestoreInstance = initializeFirestore(
+    app,
+    {
+      experimentalForceLongPolling: true,
+      ignoreUndefinedProperties: true,
+    },
+    firebaseConfig.firestoreDatabaseId
+  );
+} catch {
+  firestoreInstance = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+}
+
+export const db = firestoreInstance;
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
@@ -72,14 +105,30 @@ export async function signOutUser() {
 }
 
 // Startup connectivity check mandated by firebase-integration-rpc
-export async function testConnection(): Promise<void> {
+export async function testConnection(retriesLeft = 1): Promise<void> {
+  if (!hasRequiredFirebaseConfig) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return;
+  }
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
+    const message = error instanceof Error ? error.message : String(error);
+    if (message.includes('the client is offline')) {
+      if (retriesLeft > 0) {
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        return testConnection(retriesLeft - 1);
+      }
+      console.warn(
+        'Cloud Firestore could not be reached right now; continuing with local fallback until connection recovers.'
+      );
     }
   }
 }
 
-testConnection();
+if (typeof window !== 'undefined') {
+  testConnection();
+  window.addEventListener('online', () => {
+    void testConnection(0);
+  });
+}

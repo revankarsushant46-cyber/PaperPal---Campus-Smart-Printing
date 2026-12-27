@@ -36,6 +36,17 @@ export async function fetchUserProfile(uid: string): Promise<UserProfile | null>
       phone: String(d.phone || ''),
       rollNumber: String(d.rollNumber || ''),
       hostelRoom: String(d.hostelRoom || ''),
+      deliveryAddress: d.deliveryAddress ? String(d.deliveryAddress) : undefined,
+      deliveryCoords:
+        d.deliveryCoords &&
+        typeof d.deliveryCoords.lat === 'number' &&
+        typeof d.deliveryCoords.lng === 'number'
+          ? { lat: d.deliveryCoords.lat, lng: d.deliveryCoords.lng }
+          : undefined,
+      deliveryPlaceId: d.deliveryPlaceId ? String(d.deliveryPlaceId) : undefined,
+      emailVerified: Boolean(d.emailVerified),
+      phoneVerified: Boolean(d.phoneVerified),
+      onboardingComplete: Boolean(d.onboardingComplete),
       hasRegisteredShop: Boolean(d.hasRegisteredShop),
       registeredShopId: d.registeredShopId ? String(d.registeredShopId) : undefined,
     };
@@ -55,24 +66,42 @@ export async function saveUserProfile(uid: string, profile: UserProfile): Promis
       email: clampStr(profile.email, 180, 'student@campus.edu'),
       phone: clampStr(profile.phone, 40),
       rollNumber: clampStr(profile.rollNumber, 60),
-      hostelRoom: clampStr(profile.hostelRoom, 120),
+      hostelRoom: clampStr(profile.hostelRoom, 240),
       hasRegisteredShop: Boolean(profile.hasRegisteredShop),
       updatedAt: serverTimestamp(),
     };
+    if (profile.deliveryAddress) {
+      baseData.deliveryAddress = clampStr(profile.deliveryAddress, 240);
+    }
+    if (
+      profile.deliveryCoords &&
+      Number.isFinite(profile.deliveryCoords.lat) &&
+      Number.isFinite(profile.deliveryCoords.lng)
+    ) {
+      baseData.deliveryCoords = {
+        lat: profile.deliveryCoords.lat,
+        lng: profile.deliveryCoords.lng,
+      };
+    }
+    if (profile.deliveryPlaceId) {
+      baseData.deliveryPlaceId = clampStr(profile.deliveryPlaceId, 200);
+    }
+    if (typeof profile.emailVerified === 'boolean') {
+      baseData.emailVerified = profile.emailVerified;
+    }
+    if (typeof profile.phoneVerified === 'boolean') {
+      baseData.phoneVerified = profile.phoneVerified;
+    }
+    if (typeof profile.onboardingComplete === 'boolean') {
+      baseData.onboardingComplete = profile.onboardingComplete;
+    }
     if (profile.registeredShopId) {
       baseData.registeredShopId = safeId(profile.registeredShopId, 'shop-1');
     }
 
     if (existingSnap.exists()) {
-      await updateDoc(ref, {
-        name: baseData.name,
-        phone: baseData.phone,
-        rollNumber: baseData.rollNumber,
-        hostelRoom: baseData.hostelRoom,
-        hasRegisteredShop: baseData.hasRegisteredShop,
-        ...(profile.registeredShopId ? { registeredShopId: baseData.registeredShopId } : {}),
-        updatedAt: serverTimestamp(),
-      });
+      const { uid: _u, email: _e, ...updatable } = baseData;
+      await updateDoc(ref, updatable);
     } else {
       await setDoc(ref, {
         ...baseData,

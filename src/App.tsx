@@ -6,10 +6,24 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { Store, GraduationCap } from 'lucide-react';
-import { UserRole, PrintPreferences, Shop, UploadedDoc, Order, UserProfile, SavedPreference } from './types';
+import {
+  UserRole,
+  PrintPreferences,
+  Shop,
+  UploadedDoc,
+  Order,
+  UserProfile,
+  SavedPreference,
+  PhotoBundleItem,
+  GeoCoords,
+} from './types';
 import { INITIAL_SHOPS } from './data/mockShops';
+import { IS_PRODUCTION_MODE } from './utils/envConfig';
+import demoPhotoCampus from './assets/images/demo_photo_campus_1798382007807.jpg';
+import demoPhotoArch from './assets/images/demo_photo_arch_1798382007288.jpg';
 import { Header } from './components/Header';
 import { SplashScreen } from './components/SplashScreen';
+import { StudentSignInPage } from './components/StudentSignInPage';
 import { RoleSelectModal } from './components/RoleSelectModal';
 import { HeroPreferencesCard } from './components/HeroPreferencesCard';
 import { ImpactWidget } from './components/ImpactWidget';
@@ -20,6 +34,7 @@ import { SavedPreferencesModal } from './components/SavedPreferencesModal';
 import { OrderStatusDock } from './components/OrderStatusDock';
 import { SavedPreferenceToast } from './components/SavedPreferenceToast';
 import { UploadPreFlightView, type UploadReviewSession } from './components/UploadPreFlightView';
+import { MediaUploadPreviewView } from './components/MediaUploadPreviewView';
 import { DeliverySelectView } from './components/DeliverySelectView';
 import { PrintPreviewView } from './components/PrintPreviewView';
 import { PaymentView } from './components/PaymentView';
@@ -76,6 +91,9 @@ export default function App() {
   });
 
   const [showProfileModal, setShowProfileModal] = useState(false);
+  const [showStudentSignIn, setShowStudentSignIn] = useState(false);
+  const [isAddPhotoMode, setIsAddPhotoMode] = useState(false);
+  const [photoItems, setPhotoItems] = useState<PhotoBundleItem[]>([]);
   const [roleLoading, setRoleLoading] = useState(false);
   const [roleLoadingTarget, setRoleLoadingTarget] = useState<UserRole>('student');
   const [showRegisterPage, setShowRegisterPage] = useState(false);
@@ -312,8 +330,8 @@ export default function App() {
     setActiveScreen('search_results');
   };
 
-  // Flow State
-  const [shops, setShops] = useState<Shop[]>(INITIAL_SHOPS);
+  // Flow State — Dev mode loads demo shops; Production mode starts completely empty from Firestore
+  const [shops, setShops] = useState<Shop[]>(() => (IS_PRODUCTION_MODE ? [] : INITIAL_SHOPS));
   const [selectedShop, setSelectedShop] = useState<Shop>(INITIAL_SHOPS[0]);
   const [isFilteredSearch, setIsFilteredSearch] = useState(false);
   const [searchInitialFilter, setSearchInitialFilter] = useState<'all' | 'recent' | 'starred'>('all');
@@ -403,7 +421,7 @@ export default function App() {
           setActiveOrder(pending);
         }
       });
-    } else {
+    } else if (!IS_PRODUCTION_MODE) {
       fetch('/api/orders')
         .then((res) => (res.ok ? res.json() : []))
         .then((data: Order[]) => {
@@ -587,18 +605,22 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
-  // Dispatch entire Quick Commerce bundle with chosen address & flat delivery fee
+  // Dispatch entire Quick Commerce bundle with chosen address, coordinates & flat delivery fee
   const handleDispatchBundle = (
     primaryOrder: Order,
     address: string,
     fee: number,
-    mergedNumbers: string[]
+    mergedNumbers: string[],
+    coords?: GeoCoords,
+    placeId?: string
   ) => {
     const updatedOrder: Order = {
       ...primaryOrder,
       deliveryMethod: 'quick_commerce',
       deliveryFee: fee,
       deliveryAddress: address,
+      deliveryCoords: coords,
+      deliveryPlaceId: placeId,
       mergedOrderNumbers: mergedNumbers.length > 0 ? mergedNumbers : undefined,
       estimatedReadyTime: 'In ~10 mins',
     };
@@ -614,6 +636,8 @@ export default function App() {
         deliveryMethod: 'quick_commerce',
         deliveryFee: fee,
         deliveryAddress: address,
+        deliveryCoords: coords,
+        deliveryPlaceId: placeId,
         mergedOrderNumbers: mergedNumbers,
       }),
     }).catch(() => {});
@@ -739,11 +763,64 @@ export default function App() {
         onStart={() => setShowSplash(false)}
         onSelectRole={(role) => {
           setShowSplash(false);
-          if (role === 'shop_owner' && !userProfile.hasRegisteredShop) {
+          if (role === 'student') {
+            if (!userProfile.onboardingComplete && !authUser) {
+              setShowStudentSignIn(true);
+            } else {
+              triggerRoleTransition('student', false);
+            }
+          } else if (role === 'shop_owner' && !userProfile.hasRegisteredShop) {
             triggerRoleTransition('shop_owner', true);
           } else {
             triggerRoleTransition(role, false);
           }
+        }}
+      />
+    );
+  }
+
+  // Origami 2-Phase Student Sign-In & Registration Flow
+  if (showStudentSignIn) {
+    return (
+      <StudentSignInPage
+        initialProfile={userProfile}
+        isDarkMode={isDarkMode}
+        onGoogleSignIn={async () => {
+          try {
+            const cred = await signInWithGoogle();
+            if (cred?.user) {
+              return {
+                name: cred.user.displayName || '',
+                email: cred.user.email || '',
+                phone: cred.user.phoneNumber || '',
+                rollNumber: '',
+                hostelRoom: '',
+                emailVerified: true,
+              };
+            }
+          } catch (e) {
+            console.warn('Google sign-in failed:', e);
+            throw e;
+          }
+          return null;
+        }}
+        onComplete={(profile) => {
+          setUserProfile(profile);
+          if (authUser) {
+            saveUserProfile(authUser.uid, profile).catch((e) =>
+              console.warn('Firestore onboarding profile sync warning:', e)
+            );
+          }
+          setShowStudentSignIn(false);
+          triggerRoleTransition('student', false);
+        }}
+        onBackToLanding={() => {
+          setShowStudentSignIn(false);
+          setShowSplash(true);
+        }}
+        onSwitchToShopOS={() => {
+          setShowStudentSignIn(false);
+          triggerRoleTransition('shop_owner', true);
         }}
       />
     );
@@ -916,6 +993,26 @@ export default function App() {
                         onViewRecent={() => handleDirectSearch('recent')}
                         onViewStarred={() => handleDirectSearch('starred')}
                         userName={userProfile.name.split(' ')[0]}
+                        isAddPhotoMode={isAddPhotoMode}
+                        onAddPrint={() => {
+                          setPhotoItems((prev) => [
+                            ...prev,
+                            {
+                              id: `photo-spec-${Date.now()}`,
+                              name: `Photo_${prev.length + 1}_${(preferences.photoSize || '4x6').toUpperCase()}.jpg`,
+                              size: '1.8 MB',
+                              previewUrl: prev.length % 2 === 0 ? demoPhotoCampus : demoPhotoArch,
+                              preferences: { ...preferences, printType: 'photo' },
+                            },
+                          ]);
+                          setIsAddPhotoMode(false);
+                          setActiveScreen('upload');
+                          window.scrollTo({ top: 0, behavior: 'auto' });
+                        }}
+                        onCancelAddPhoto={() => {
+                          setIsAddPhotoMode(false);
+                          setActiveScreen('upload');
+                        }}
                       />
                     </div>
 
@@ -976,24 +1073,47 @@ export default function App() {
                 )}
               </AnimatePresence>
 
-            {/* Screen 5: Upload & AI Pre-flight View */}
-            {activeScreen === 'upload' && (
-              <UploadPreFlightView
-                shop={selectedShop}
-                preferences={preferences}
-                initialSession={uploadSession}
-                onSessionChange={setUploadSession}
-                backActionRef={uploadBackHandlerRef}
-                onProceedToPayment={(doc, updatedPrefs, session) => {
-                  setActiveDoc(doc);
-                  setPreferences(updatedPrefs);
-                  setUploadSession(session);
-                  setActiveScreen('payment');
-                  window.scrollTo({ top: 0, behavior: 'auto' });
-                }}
-                onBack={() => setActiveScreen('shop_details')}
-              />
-            )}
+            {/* Screen 5: Separated Upload/Preview Flow — No AI Preflight for Photo or Poster */}
+            {activeScreen === 'upload' &&
+              (preferences.printType === 'photo' || preferences.printType === 'poster' ? (
+                <MediaUploadPreviewView
+                  mode={preferences.printType}
+                  shop={selectedShop}
+                  preferences={preferences}
+                  photoItems={photoItems}
+                  onChangePhotoItems={setPhotoItems}
+                  onAddAnotherPhoto={() => {
+                    setIsAddPhotoMode(true);
+                    setPreferences((prev) => ({ ...prev, printType: 'photo' }));
+                    setActiveScreen('home');
+                    window.scrollTo({ top: 0, behavior: 'auto' });
+                  }}
+                  onProceedToPayment={(doc, updatedPrefs) => {
+                    setActiveDoc(doc);
+                    setPreferences(updatedPrefs);
+                    setIsAddPhotoMode(false);
+                    setActiveScreen('payment');
+                    window.scrollTo({ top: 0, behavior: 'auto' });
+                  }}
+                  onBack={() => setActiveScreen('shop_details')}
+                />
+              ) : (
+                <UploadPreFlightView
+                  shop={selectedShop}
+                  preferences={preferences}
+                  initialSession={uploadSession}
+                  onSessionChange={setUploadSession}
+                  backActionRef={uploadBackHandlerRef}
+                  onProceedToPayment={(doc, updatedPrefs, session) => {
+                    setActiveDoc(doc);
+                    setPreferences(updatedPrefs);
+                    setUploadSession(session);
+                    setActiveScreen('payment');
+                    window.scrollTo({ top: 0, behavior: 'auto' });
+                  }}
+                  onBack={() => setActiveScreen('shop_details')}
+                />
+              ))}
 
             {/* Screen 6: Delivery Selection View (3 Options: Zero-Wait, Walk/Ride, Quick-Commerce) */}
             {activeScreen === 'delivery' && (
@@ -1025,7 +1145,9 @@ export default function App() {
                 shop={selectedShop}
                 doc={activeDoc}
                 preferences={preferences}
-                userAddress={userProfile.hostelRoom}
+                userAddress={userProfile.deliveryAddress || userProfile.hostelRoom}
+                userCoords={userProfile.deliveryCoords}
+                isDarkMode={isDarkMode}
                 onOrderCreated={handleOrderCreated}
                 onBack={() => setActiveScreen('upload')}
                 onGoHome={() => {

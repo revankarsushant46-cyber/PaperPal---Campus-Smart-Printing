@@ -54,6 +54,9 @@ interface HeroPreferencesCardProps {
   onViewRecent?: () => void;
   onViewStarred?: () => void;
   userName?: string;
+  isAddPhotoMode?: boolean;
+  onAddPrint?: () => void;
+  onCancelAddPhoto?: () => void;
 }
 
 function getDayPeriod(hour: number): DayPeriod {
@@ -157,6 +160,9 @@ export const HeroPreferencesCard: React.FC<HeroPreferencesCardProps> = ({
   onViewRecent,
   onViewStarred,
   userName = 'Alex',
+  isAddPhotoMode = false,
+  onAddPrint,
+  onCancelAddPhoto,
 }) => {
   const [hoveredType, setHoveredType] = useState<PrintType | null>(null);
   const [now, setNow] = useState<Date>(() => new Date());
@@ -1023,33 +1029,55 @@ export const HeroPreferencesCard: React.FC<HeroPreferencesCardProps> = ({
 
         {/* Primary Action Row */}
         <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-          <button
-            type="button"
-            onClick={onFindShop}
-            className="sm:flex-1 py-3 px-6 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 font-semibold text-sm btn-press flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
-          >
-            <span>Find Shop</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
+          {isAddPhotoMode ? (
+            <>
+              <button
+                type="button"
+                onClick={onAddPrint}
+                className="sm:flex-1 py-3 px-6 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 font-semibold text-sm btn-press flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Add Print</span>
+              </button>
+              <button
+                type="button"
+                onClick={onCancelAddPhoto}
+                className="py-3 px-5 rounded-lg bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 font-medium text-sm border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <span>Back to Photos</span>
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={onFindShop}
+                className="sm:flex-1 py-3 px-6 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 font-semibold text-sm btn-press flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+              >
+                <span>Find Shop</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
 
-          <button
-            type="button"
-            onClick={onSavePreference}
-            className="py-3 px-4 rounded-lg bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 font-medium text-sm border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
-            title="Save current printing preferences"
-          >
-            <Bookmark className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-            <span>Save Preference</span>
-          </button>
+              <button
+                type="button"
+                onClick={onSavePreference}
+                className="py-3 px-4 rounded-lg bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 font-medium text-sm border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
+                title="Save current printing preferences"
+              >
+                <Bookmark className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                <span>Save Preference</span>
+              </button>
 
-          <button
-            type="button"
-            onClick={onDirectSearch}
-            className="py-3 px-4 rounded-lg bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 font-medium text-sm border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <Search className="w-4 h-4" />
-            <span>Search All</span>
-          </button>
+              <button
+                type="button"
+                onClick={onDirectSearch}
+                className="py-3 px-4 rounded-lg bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 font-medium text-sm border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Search className="w-4 h-4" />
+                <span>Search All</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
     </section>

@@ -52,17 +52,37 @@ service cloud.firestore {
       );
     }
 
+    function isValidCoords(data, field) {
+      return !(field in data) || (
+        data[field] is map &&
+        data[field].keys().hasOnly(['lat', 'lng']) &&
+        data[field].lat is number && data[field].lat >= -90 && data[field].lat <= 90 &&
+        data[field].lng is number && data[field].lng >= -180 && data[field].lng <= 180
+      );
+    }
+
     // ---------- Validation Blueprints ----------
     function isValidUserProfile(data, uid) {
       return data.keys().hasAll(['uid', 'name', 'email', 'phone', 'rollNumber', 'hostelRoom', 'hasRegisteredShop', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'name', 'email', 'phone', 'rollNumber', 'hostelRoom', 'hasRegisteredShop', 'registeredShopId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'name', 'email', 'phone', 'rollNumber', 'hostelRoom',
+          'deliveryAddress', 'deliveryCoords', 'deliveryPlaceId',
+          'emailVerified', 'phoneVerified', 'onboardingComplete',
+          'hasRegisteredShop', 'registeredShopId', 'createdAt', 'updatedAt'
+        ])
         && data.uid == uid
         && isValidId(data.uid)
         && isStr(data.name, 1, 120)
         && isStr(data.email, 3, 180)
         && isStr(data.phone, 0, 40)
         && isStr(data.rollNumber, 0, 60)
-        && isStr(data.hostelRoom, 0, 120)
+        && isStr(data.hostelRoom, 0, 240)
+        && isOptStr(data, 'deliveryAddress', 240)
+        && isValidCoords(data, 'deliveryCoords')
+        && isOptStr(data, 'deliveryPlaceId', 200)
+        && isOptBool(data, 'emailVerified')
+        && isOptBool(data, 'phoneVerified')
+        && isOptBool(data, 'onboardingComplete')
         && data.hasRegisteredShop is bool
         && (!('registeredShopId' in data) || isValidId(data.registeredShopId))
         && data.createdAt is timestamp
@@ -235,7 +255,9 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'name', 'phone', 'rollNumber', 'hostelRoom', 'hasRegisteredShop', 'registeredShopId', 'updatedAt'
+          'name', 'phone', 'rollNumber', 'hostelRoom', 'deliveryAddress', 'deliveryCoords',
+          'deliveryPlaceId', 'emailVerified', 'phoneVerified', 'onboardingComplete',
+          'hasRegisteredShop', 'registeredShopId', 'updatedAt'
         ]);
       allow delete: if false;
 

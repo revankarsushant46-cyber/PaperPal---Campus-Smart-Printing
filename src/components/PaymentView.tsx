@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Shop, PrintPreferences, UploadedDoc, Order } from '../types';
+import { Shop, PrintPreferences, UploadedDoc, Order, GeoCoords, PlaceSelection } from '../types';
 import { PostOrderRatingModal } from './PostOrderRatingModal';
 import { QuickCommerceLiveTrackingView } from './QuickCommerceLiveTrackingView';
+import { AddressAutocompleteInput } from './AddressAutocompleteInput';
 import { calculateLeaveTimeInfo } from '../utils/documentPreviewModel';
 import { calculatePrintEstimate } from '../utils/pricing';
 import { formatPreferenceSummary, getAdditionalFeeLabel } from '../utils/printOptions';
@@ -36,6 +37,8 @@ interface PaymentViewProps {
   doc: UploadedDoc;
   preferences: PrintPreferences;
   userAddress?: string;
+  userCoords?: GeoCoords;
+  isDarkMode?: boolean;
   onOrderCreated: (order: Order, navigateToTracking?: boolean) => void;
   onBack: () => void;
   onGoHome: () => void;
@@ -43,7 +46,14 @@ interface PaymentViewProps {
   bundleOrders?: Order[];
   initialPostPayStep?: 'choose_fulfillment' | 'self_pickup_tracking' | 'qc_bundle' | 'qc_address_pay';
   onAddAnotherPrint?: (order: Order) => void;
-  onDispatchBundle?: (primaryOrder: Order, address: string, deliveryFee: number, mergedNumbers: string[]) => void;
+  onDispatchBundle?: (
+    primaryOrder: Order,
+    address: string,
+    deliveryFee: number,
+    mergedNumbers: string[],
+    coords?: GeoCoords,
+    placeId?: string
+  ) => void;
   onCancelActiveOrder?: (orderId: string) => void;
   onSubmitReview?: (review: { rating: number; comment?: string; tags?: string[] }) => void;
   onUpdateOrderStatus?: (orderId: string, status: any) => void;
@@ -69,6 +79,8 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
   doc,
   preferences,
   userAddress = 'Hostel Quad 4, Room 218',
+  userCoords,
+  isDarkMode = false,
   onOrderCreated,
   onBack,
   onGoHome,
@@ -94,8 +106,10 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
     preferences.isBulkMode && preferences.copies > 1 ? preferences.copies - 1 : 4
   );
 
-  // Delivery address for Quick Commerce post-payment flow
+  // Delivery address & Google Maps coordinates for Quick Commerce post-payment flow
   const [deliveryAddress, setDeliveryAddress] = useState<string>(userAddress || QUICK_DROP_POINTS[0]);
+  const [deliveryCoords, setDeliveryCoords] = useState<GeoCoords | undefined>(userCoords);
+  const [deliveryPlaceId, setDeliveryPlaceId] = useState<string | undefined>(undefined);
 
   // Post-payment navigation stage
   const [postPayStep, setPostPayStep] = useState<PostPayStep>(() => {
@@ -264,7 +278,14 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
       const mergedNumbers = effectiveBundleOrders
         .filter((o) => o.id !== activeOrder.id)
         .map((o) => o.orderNumber);
-      onDispatchBundle?.(activeOrder, deliveryAddress.trim(), flatBundleDeliveryFee, mergedNumbers);
+      onDispatchBundle?.(
+        activeOrder,
+        deliveryAddress.trim(),
+        flatBundleDeliveryFee,
+        mergedNumbers,
+        deliveryCoords,
+        deliveryPlaceId
+      );
       setPostPayStep('qc_live_tracking');
     }, 850);
   };
@@ -295,8 +316,11 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
               ...activeOrder,
               deliveryMethod: 'quick_commerce',
               deliveryAddress: activeOrder.deliveryAddress || deliveryAddress,
+              deliveryCoords: activeOrder.deliveryCoords || deliveryCoords,
+              deliveryPlaceId: activeOrder.deliveryPlaceId || deliveryPlaceId,
             }}
             shop={shop}
+            isDarkMode={isDarkMode}
             onUpdateOrderStatus={onUpdateOrderStatus}
             onSubmitReview={onSubmitReview}
             onCloseOrHome={onGoHome}
@@ -565,19 +589,30 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                       Select Delivery Address
                     </h2>
                   </div>
-                  <input
-                    type="text"
+                  <AddressAutocompleteInput
+                    id="qc-delivery-address-input"
                     value={deliveryAddress}
-                    onChange={(e) => setDeliveryAddress(e.target.value)}
-                    placeholder="Enter hostel block, floor, room or campus landmark"
-                    className="w-full px-4 py-3 rounded-md bg-slate-50 dark:bg-[#091218] border border-slate-300 dark:border-slate-700 focus:border-teal-500 focus:outline-hidden text-sm font-medium text-slate-900 dark:text-white"
+                    onChangeText={(val) => setDeliveryAddress(val)}
+                    onSelectPlace={(place: PlaceSelection) => {
+                      setDeliveryAddress(place.address);
+                      setDeliveryCoords({ lat: place.lat, lng: place.lng });
+                      setDeliveryPlaceId(place.placeId);
+                    }}
+                    selectedCoords={deliveryCoords}
+                    showMiniMap
+                    isDarkMode={isDarkMode}
+                    placeholder="Search street, hostel block, campus, or landmark..."
                   />
                   <div className="flex flex-wrap gap-2">
                     {QUICK_DROP_POINTS.map((point) => (
                       <button
                         key={point}
                         type="button"
-                        onClick={() => setDeliveryAddress(point)}
+                        onClick={() => {
+                          setDeliveryAddress(point);
+                          setDeliveryCoords(undefined);
+                          setDeliveryPlaceId(undefined);
+                        }}
                         className={`px-3 py-1.5 rounded-md border text-xs font-semibold cursor-pointer transition-colors ${
                           deliveryAddress === point
                             ? 'bg-teal-50 dark:bg-teal-950/60 border-teal-500 text-teal-800 dark:text-teal-300'
