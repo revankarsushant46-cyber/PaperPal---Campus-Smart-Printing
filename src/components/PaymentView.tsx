@@ -4,6 +4,8 @@ import { Shop, PrintPreferences, UploadedDoc, Order } from '../types';
 import { PostOrderRatingModal } from './PostOrderRatingModal';
 import { QuickCommerceLiveTrackingView } from './QuickCommerceLiveTrackingView';
 import { calculateLeaveTimeInfo } from '../utils/documentPreviewModel';
+import { calculatePrintEstimate } from '../utils/pricing';
+import { formatPreferenceSummary } from '../utils/printOptions';
 import {
   ShieldCheck,
   QrCode,
@@ -146,17 +148,25 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
   const excessPagesPerCopy = Math.max(0, doc.pageCount - maxBulkPagesPerCopy);
   const effectiveCopies = isBulkMode ? 1 + xeroxCopies : preferences.copies;
 
+  const isSpecialtyPrint =
+    preferences.printType === 'photo' || preferences.printType === 'poster';
+  const specialtyEstimate = isSpecialtyPrint
+    ? calculatePrintEstimate(shop, { ...preferences, isBulkMode: false })
+    : null;
+
   const singleCopyPrice =
     preferences.printType === 'color' || preferences.printType === 'photo'
       ? shop.pricePerPageColor
       : shop.pricePerPageBw;
   const bulkPhotocopyRate = shop.bulkPhotocopyPrice;
-  const standardTotal = singleCopyPrice * doc.pageCount * effectiveCopies;
+  const standardTotal = specialtyEstimate
+    ? specialtyEstimate.standardTotal
+    : singleCopyPrice * doc.pageCount * effectiveCopies;
 
-  let printSubtotal = standardTotal;
+  let printSubtotal = specialtyEstimate ? specialtyEstimate.printSubtotal : standardTotal;
   let bulkDiscount = 0;
 
-  if (isBulkMode && xeroxCopies >= 1) {
+  if (!isSpecialtyPrint && isBulkMode && xeroxCopies >= 1) {
     const firstCopyCost = singleCopyPrice * doc.pageCount;
     const xeroxSubsidizedCost = bulkPhotocopyRate * bulkPagesPerCopy * xeroxCopies;
     const xeroxOverageCost = singleCopyPrice * excessPagesPerCopy * xeroxCopies;
@@ -165,9 +175,11 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
     printSubtotal = discountedTotal;
   }
 
-  let bindingFee = 0;
-  if (preferences.binding === 'spiral') bindingFee = 25 * effectiveCopies;
-  if (preferences.binding === 'staple') bindingFee = 2 * effectiveCopies;
+  let bindingFee = specialtyEstimate ? specialtyEstimate.bindingFee : 0;
+  if (!isSpecialtyPrint) {
+    if (preferences.binding === 'spiral') bindingFee = 25 * effectiveCopies;
+    if (preferences.binding === 'staple') bindingFee = 2 * effectiveCopies;
+  }
 
   const printTotalAmount = printSubtotal + bindingFee;
 
@@ -940,8 +952,8 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                 {doc.name}
               </div>
               <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
-                {shop.name} · {preferences.printType.toUpperCase()} · {preferences.format} · {doc.pageCount} pgs
-                {preferences.binding !== 'none' ? ` · ${preferences.binding} binding` : ''}
+                {shop.name} · {formatPreferenceSummary(preferences)}
+                {!isSpecialtyPrint ? ` · ${doc.pageCount} pgs` : ` · ${effectiveCopies} ${effectiveCopies === 1 ? 'copy' : 'copies'}`}
               </div>
             </div>
           </div>

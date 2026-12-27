@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { Store, GraduationCap } from 'lucide-react';
 import { UserRole, PrintPreferences, Shop, UploadedDoc, Order, UserProfile, SavedPreference } from './types';
 import { INITIAL_SHOPS } from './data/mockShops';
@@ -130,9 +131,72 @@ export default function App() {
     }
   }, [isDarkMode]);
 
-  const toggleTheme = () => {
+  const toggleTheme = (event?: React.MouseEvent<HTMLButtonElement>) => {
     manualThemeRef.current = true;
-    setIsDarkMode((prev) => !prev);
+    const nextDark = !isDarkMode;
+
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const docWithVT = document as Document & {
+      startViewTransition?: (cb: () => void) => { ready: Promise<void> };
+    };
+
+    if (!docWithVT.startViewTransition || prefersReduced) {
+      document.documentElement.classList.add('theme-transitioning');
+      setIsDarkMode(nextDark);
+      window.setTimeout(() => {
+        document.documentElement.classList.remove('theme-transitioning');
+      }, 480);
+      return;
+    }
+
+    const rect = event?.currentTarget?.getBoundingClientRect();
+    const x = rect ? rect.left + rect.width / 2 : window.innerWidth - 180;
+    const y = rect ? rect.top + rect.height / 2 : 32;
+    const endRadius = Math.hypot(
+      Math.max(x, window.innerWidth - x),
+      Math.max(y, window.innerHeight - y)
+    );
+
+    const applyDomTheme = () => {
+      if (nextDark) {
+        document.documentElement.classList.add('dark');
+        localStorage.setItem('paperpal_theme', 'dark');
+      } else {
+        document.documentElement.classList.remove('dark');
+        localStorage.setItem('paperpal_theme', 'light');
+      }
+      flushSync(() => {
+        setIsDarkMode(nextDark);
+      });
+    };
+
+    try {
+      const transition = docWithVT.startViewTransition(applyDomTheme);
+      transition.ready
+        .then(() => {
+          const anim = document.documentElement.animate(
+            {
+              clipPath: [
+                `circle(0px at ${x}px ${y}px)`,
+                `circle(${endRadius}px at ${x}px ${y}px)`,
+              ],
+            },
+            {
+              duration: 520,
+              easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+              pseudoElement: '::view-transition-new(root)',
+            }
+          );
+          anim.finished.catch(() => {});
+        })
+        .catch(() => {
+          // Graceful no-op if animation rejected
+        });
+    } catch {
+      applyDomTheme();
+    }
   };
 
   // Print Preferences State
@@ -144,6 +208,13 @@ export default function App() {
     pageCount: 14,
     isBulkMode: false,
     isSensitive: false,
+    photoSize: '4x6',
+    photoFinish: 'none',
+    photoColorMode: 'color',
+    posterSize: 'a3',
+    posterMaterial: 'glossy_stock',
+    posterColorMode: 'color',
+    posterFinishing: 'rolled',
   });
 
   // Saved Preferences & Presets state (Persisted in localStorage)

@@ -28,6 +28,15 @@ import {
   getShopDeliveryMinutes,
   formatRupees,
 } from '../utils/pricing';
+import {
+  getPhotoSizeOption,
+  getPhotoFinishOption,
+  getPhotoColorModeOption,
+  getPosterSizeOption,
+  getPosterMaterialOption,
+  getPosterColorModeOption,
+  getPosterFinishingOption,
+} from '../utils/printOptions';
 
 interface ShopDetailsViewProps {
   shop: Shop;
@@ -408,64 +417,148 @@ export const ShopDetailsView: React.FC<ShopDetailsViewProps> = ({
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between gap-3">
-                  <span className="inline-flex items-center gap-2.5 text-slate-600 dark:text-slate-300">
-                    <FileText className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-                    <span>Paper format</span>
-                  </span>
-                  <span className="font-bold text-slate-900 dark:text-white">
-                    {preferences.format}
-                  </span>
-                </div>
+                {preferences.printType === 'photo' ? (
+                  <>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="inline-flex items-center gap-2.5 text-slate-600 dark:text-slate-300">
+                        <FileText className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                        <span>Photo size</span>
+                      </span>
+                      <span className="font-bold text-slate-900 dark:text-white">
+                        {getPhotoSizeOption(preferences.photoSize).label}
+                      </span>
+                    </div>
 
-                <div className="flex items-center justify-between gap-3">
-                  <span className="inline-flex items-center gap-2.5 text-slate-600 dark:text-slate-300">
-                    <BookOpen className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-                    <span>Binding</span>
-                  </span>
-                  <span className="font-bold text-slate-900 dark:text-white">
-                    {BINDING_LABELS[preferences.binding]}
-                  </span>
-                </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="inline-flex items-center gap-2.5 text-slate-600 dark:text-slate-300">
+                        <BookOpen className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                        <span>Lamination &amp; tone</span>
+                      </span>
+                      <span className="font-bold text-slate-900 dark:text-white">
+                        {getPhotoFinishOption(preferences.photoFinish).shortLabel} ·{' '}
+                        {getPhotoColorModeOption(preferences.photoColorMode).shortLabel}
+                      </span>
+                    </div>
 
-                <div className="flex items-center justify-between gap-3">
-                  <span className="inline-flex items-center gap-2.5 text-slate-600 dark:text-slate-300">
-                    <Layers className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-                    <span>Copies &amp; pages</span>
-                  </span>
-                  <span className="font-bold text-slate-900 dark:text-white tabular-nums">
-                    {estimate.effectiveCopies} {estimate.effectiveCopies === 1 ? 'copy' : 'copies'} · {estimate.pageCount} pgs
-                  </span>
-                </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="inline-flex items-center gap-2.5 text-slate-600 dark:text-slate-300">
+                        <Layers className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                        <span>Copies</span>
+                      </span>
+                      <span className="font-bold text-slate-900 dark:text-white tabular-nums">
+                        {estimate.effectiveCopies}{' '}
+                        {estimate.effectiveCopies === 1 ? 'print' : 'prints'}
+                      </span>
+                    </div>
+                  </>
+                ) : preferences.printType === 'poster' ? (
+                  <>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="inline-flex items-center gap-2.5 text-slate-600 dark:text-slate-300">
+                        <FileText className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                        <span>Size</span>
+                      </span>
+                      <span className="font-bold text-slate-900 dark:text-white">
+                        {getPosterSizeOption(preferences.posterSize).label}
+                      </span>
+                    </div>
 
-                {/* Interactive Bulk Xerox Mode Toggle */}
-                <div className="flex items-center justify-between gap-3 pt-1">
-                  <span className="inline-flex items-center gap-2.5 text-slate-600 dark:text-slate-300">
-                    <Copy className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-                    <span>Bulk xerox mode</span>
-                  </span>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="inline-flex items-center gap-2.5 text-slate-600 dark:text-slate-300">
+                        <Layers className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                        <span>Material</span>
+                      </span>
+                      <span className="font-bold text-slate-900 dark:text-white">
+                        {getPosterMaterialOption(preferences.posterMaterial).shortLabel}
+                      </span>
+                    </div>
 
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={preferences.isBulkMode}
-                    aria-label="Toggle Bulk Xerox Mode"
-                    onClick={handleBulkToggleClick}
-                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors duration-200 ${
-                      preferences.isBulkMode
-                        ? 'bg-teal-600 dark:bg-teal-500 border-teal-600 dark:border-teal-400'
-                        : 'bg-slate-200 dark:bg-slate-700 border-slate-300 dark:border-slate-600'
-                    }`}
-                  >
-                    <motion.span
-                      layout
-                      transition={{ type: 'spring', stiffness: 520, damping: 32 }}
-                      className={`inline-block h-4 w-4 rounded-full bg-white shadow-xs ${
-                        preferences.isBulkMode ? 'translate-x-5' : 'translate-x-1'
-                      }`}
-                    />
-                  </button>
-                </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="inline-flex items-center gap-2.5 text-slate-600 dark:text-slate-300">
+                        <BookOpen className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                        <span>Tone &amp; finish</span>
+                      </span>
+                      <span className="font-bold text-slate-900 dark:text-white">
+                        {getPosterColorModeOption(preferences.posterColorMode).shortLabel} ·{' '}
+                        {getPosterFinishingOption(preferences.posterFinishing).shortLabel}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="inline-flex items-center gap-2.5 text-slate-600 dark:text-slate-300">
+                        <Copy className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                        <span>Copies</span>
+                      </span>
+                      <span className="font-bold text-slate-900 dark:text-white tabular-nums">
+                        {estimate.effectiveCopies}{' '}
+                        {estimate.effectiveCopies === 1 ? 'piece' : 'pieces'}
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="inline-flex items-center gap-2.5 text-slate-600 dark:text-slate-300">
+                        <FileText className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                        <span>Paper format</span>
+                      </span>
+                      <span className="font-bold text-slate-900 dark:text-white">
+                        {preferences.format}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="inline-flex items-center gap-2.5 text-slate-600 dark:text-slate-300">
+                        <BookOpen className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                        <span>Binding</span>
+                      </span>
+                      <span className="font-bold text-slate-900 dark:text-white">
+                        {BINDING_LABELS[preferences.binding]}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="inline-flex items-center gap-2.5 text-slate-600 dark:text-slate-300">
+                        <Layers className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                        <span>Copies &amp; pages</span>
+                      </span>
+                      <span className="font-bold text-slate-900 dark:text-white tabular-nums">
+                        {estimate.effectiveCopies}{' '}
+                        {estimate.effectiveCopies === 1 ? 'copy' : 'copies'} · {estimate.pageCount}{' '}
+                        pgs
+                      </span>
+                    </div>
+
+                    {/* Interactive Bulk Xerox Mode Toggle */}
+                    <div className="flex items-center justify-between gap-3 pt-1">
+                      <span className="inline-flex items-center gap-2.5 text-slate-600 dark:text-slate-300">
+                        <Copy className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                        <span>Bulk xerox mode</span>
+                      </span>
+
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={preferences.isBulkMode}
+                        aria-label="Toggle Bulk Xerox Mode"
+                        onClick={handleBulkToggleClick}
+                        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors duration-200 ${
+                          preferences.isBulkMode
+                            ? 'bg-teal-600 dark:bg-teal-500 border-teal-600 dark:border-teal-400'
+                            : 'bg-slate-200 dark:bg-slate-700 border-slate-300 dark:border-slate-600'
+                        }`}
+                      >
+                        <motion.span
+                          layout
+                          transition={{ type: 'spring', stiffness: 520, damping: 32 }}
+                          className={`inline-block h-4 w-4 rounded-full bg-white shadow-xs ${
+                            preferences.isBulkMode ? 'translate-x-5' : 'translate-x-1'
+                          }`}
+                        />
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
 
               {/* Price Breakdown */}

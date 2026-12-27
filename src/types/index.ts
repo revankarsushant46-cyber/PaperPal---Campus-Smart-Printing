@@ -42,6 +42,27 @@ export interface UserProfile {
   registeredShopId?: string;
 }
 
+export type PhotoSizeId = 'passport' | '4x6' | '5x7' | '8x10' | 'a4_glossy' | 'a3_art';
+export type PhotoFinishId = 'none' | 'gloss_lam' | 'matte_lam';
+export type PhotoColorMode = 'color' | 'bw';
+
+export type PosterSizeId =
+  | 'a3'
+  | 'a2'
+  | 'a1'
+  | 'a0'
+  | 'banner_3x2'
+  | 'banner_6x3'
+  | 'banner_10x4';
+export type PosterMaterialId =
+  | 'matte_bond'
+  | 'glossy_stock'
+  | 'foam_board'
+  | 'flex_vinyl'
+  | 'canvas_cloth';
+export type PosterColorMode = 'color' | 'bw';
+export type PosterFinishingId = 'rolled' | 'eyelets' | 'trimmed' | 'laminated';
+
 export interface PrintPreferences {
   printType: PrintType;
   format: PaperFormat;
@@ -50,6 +71,15 @@ export interface PrintPreferences {
   pageCount: number;
   isBulkMode: boolean; // "Print 1, Xerox 5" logic
   isSensitive: boolean; // Privacy envelope + OTP flow
+  // Photo studio options
+  photoSize?: PhotoSizeId;
+  photoFinish?: PhotoFinishId;
+  photoColorMode?: PhotoColorMode;
+  // Poster & banner studio options
+  posterSize?: PosterSizeId;
+  posterMaterial?: PosterMaterialId;
+  posterColorMode?: PosterColorMode;
+  posterFinishing?: PosterFinishingId;
 }
 
 export interface PreFlightIssue {

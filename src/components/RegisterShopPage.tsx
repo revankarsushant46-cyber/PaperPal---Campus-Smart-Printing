@@ -24,6 +24,7 @@ import { Shop, PrintType } from '../types';
 import origamiPrintShop from '../assets/images/origami_print_shop_1798286093124.jpg';
 import origamiShopServices from '../assets/images/origami_shop_services_1798363176275.jpg';
 import origamiShopSchedule from '../assets/images/origami_shop_schedule_1798363174511.jpg';
+import { ThemedTimePicker } from './ThemedTimePicker';
 
 interface RegisterShopPageProps {
   onRegisterShop: (shopData: Partial<Shop>) => void;
@@ -402,9 +403,9 @@ export const RegisterShopPage: React.FC<RegisterShopPageProps> = ({
       transition={{ duration: 0.3, ease: 'easeOut' }}
       className="w-full"
     >
-      <div className="relative overflow-hidden rounded-lg border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0d171f] shadow-[0_18px_50px_-24px_rgba(15,23,42,0.3)] grid grid-cols-1 lg:grid-cols-12 min-h-[650px]">
+      <div className="relative rounded-lg border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0d171f] shadow-[0_18px_50px_-24px_rgba(15,23,42,0.3)] grid grid-cols-1 lg:grid-cols-12 min-h-[650px]">
         {/* LEFT PARTITION: Cross-fading Origami Artwork per Onboarding Phase */}
-        <div className="lg:col-span-5 xl:col-span-6 relative overflow-hidden bg-[#ebe7da] dark:bg-[#0a1d24] flex flex-col justify-between p-6 sm:p-8 lg:p-10 min-h-[300px] lg:min-h-[650px]">
+        <div className="lg:col-span-5 xl:col-span-6 relative overflow-hidden rounded-t-lg lg:rounded-tr-none lg:rounded-l-lg bg-[#ebe7da] dark:bg-[#0a1d24] flex flex-col justify-between p-6 sm:p-8 lg:p-10 min-h-[300px] lg:min-h-[650px]">
           <AnimatePresence mode="wait">
             <motion.img
               key={`art-${phase}`}
@@ -519,7 +520,7 @@ export const RegisterShopPage: React.FC<RegisterShopPageProps> = ({
         </div>
 
         {/* RIGHT PARTITION: Sliding Multi-Phase Form Panel */}
-        <div className="lg:col-span-7 xl:col-span-6 p-6 sm:p-8 lg:p-10 flex flex-col justify-between relative overflow-hidden">
+        <div className="lg:col-span-7 xl:col-span-6 p-6 sm:p-8 lg:p-10 flex flex-col justify-between relative">
           {/* Compact Stepper Header */}
           <div className="max-w-xl w-full mx-auto flex items-center justify-between pb-5 mb-5 border-b border-slate-100 dark:border-slate-800/80">
             <div className="flex items-center gap-2.5">
@@ -964,31 +965,35 @@ export const RegisterShopPage: React.FC<RegisterShopPageProps> = ({
                     </button>
                   </div>
 
-                  {/* Time Pickers */}
+                  {/* Custom Theme-Matched Time Pickers */}
                   {!is24Hours && (
-                    <div className="grid grid-cols-2 gap-3.5">
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5">
-                          Opens At
-                        </label>
-                        <input
-                          type="time"
-                          value={openTime}
-                          onChange={(e) => setOpenTime(e.target.value)}
-                          className="w-full text-sm font-bold bg-slate-50 dark:bg-[#091218] text-slate-900 dark:text-white px-3 py-2.5 rounded-md border border-slate-200 dark:border-slate-700 focus:outline-hidden focus:border-cyan-500 tabular-nums"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5">
-                          Closes At
-                        </label>
-                        <input
-                          type="time"
-                          value={closeTime}
-                          onChange={(e) => setCloseTime(e.target.value)}
-                          className="w-full text-sm font-bold bg-slate-50 dark:bg-[#091218] text-slate-900 dark:text-white px-3 py-2.5 rounded-md border border-slate-200 dark:border-slate-700 focus:outline-hidden focus:border-cyan-500 tabular-nums"
-                        />
-                      </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 relative z-20">
+                      <ThemedTimePicker
+                        label="Opens At"
+                        value={openTime}
+                        onChange={setOpenTime}
+                        layoutIdPrefix="shop-open"
+                        presets={[
+                          { label: '7:30 AM', value: '07:30' },
+                          { label: '8:00 AM', value: '08:00' },
+                          { label: '8:30 AM', value: '08:30' },
+                          { label: '9:00 AM', value: '09:00' },
+                          { label: '10:00 AM', value: '10:00' },
+                        ]}
+                      />
+                      <ThemedTimePicker
+                        label="Closes At"
+                        value={closeTime}
+                        onChange={setCloseTime}
+                        layoutIdPrefix="shop-close"
+                        presets={[
+                          { label: '7:00 PM', value: '19:00' },
+                          { label: '8:00 PM', value: '20:00' },
+                          { label: '9:00 PM', value: '21:00' },
+                          { label: '10:30 PM', value: '22:30' },
+                          { label: '11:30 PM', value: '23:30' },
+                        ]}
+                      />
                     </div>
                   )}
 

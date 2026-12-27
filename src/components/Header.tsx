@@ -34,7 +34,7 @@ interface HeaderProps {
   onOpenSavedPreferences?: () => void;
   onSearchQuery?: (query: string) => void;
   isDarkMode?: boolean;
-  onToggleTheme?: () => void;
+  onToggleTheme?: (event?: React.MouseEvent<HTMLButtonElement>) => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -204,8 +204,8 @@ export const Header: React.FC<HeaderProps> = ({
 
                         <button
                           type="button"
-                          onClick={() => {
-                            onToggleTheme?.();
+                          onClick={(e) => {
+                            onToggleTheme?.(e);
                           }}
                           className="w-full px-2 py-2 rounded-md hover:bg-slate-100/80 dark:hover:bg-slate-800/60 flex items-center gap-2.5 text-left group transition-colors cursor-pointer"
                         >
@@ -356,16 +356,36 @@ export const Header: React.FC<HeaderProps> = ({
       <div className="flex items-center gap-2 sm:gap-3 shrink-0">
         <button
           type="button"
-          onClick={onToggleTheme}
+          onClick={(e) => onToggleTheme?.(e)}
           aria-label={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-          className="w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 transition-colors cursor-pointer shrink-0"
+          className="relative overflow-hidden w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 transition-colors cursor-pointer shrink-0"
           title={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
         >
-          {isDarkMode ? (
-            <Sun className="w-4 h-4 text-amber-400" />
-          ) : (
-            <Moon className="w-4 h-4" />
-          )}
+          <AnimatePresence mode="wait" initial={false}>
+            {isDarkMode ? (
+              <motion.span
+                key="sun"
+                initial={{ opacity: 0, rotate: -90, scale: 0.55 }}
+                animate={{ opacity: 1, rotate: 0, scale: 1 }}
+                exit={{ opacity: 0, rotate: 90, scale: 0.55 }}
+                transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                className="flex items-center justify-center"
+              >
+                <Sun className="w-4 h-4 text-amber-400" />
+              </motion.span>
+            ) : (
+              <motion.span
+                key="moon"
+                initial={{ opacity: 0, rotate: 90, scale: 0.55 }}
+                animate={{ opacity: 1, rotate: 0, scale: 1 }}
+                exit={{ opacity: 0, rotate: -90, scale: 0.55 }}
+                transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                className="flex items-center justify-center"
+              >
+                <Moon className="w-4 h-4 text-cyan-700" />
+              </motion.span>
+            )}
+          </AnimatePresence>
         </button>
 
         {/* Segmented Role Switcher with Smooth Green Sliding Capsule */}

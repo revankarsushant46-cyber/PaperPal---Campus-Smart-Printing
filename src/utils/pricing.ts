@@ -1,4 +1,13 @@
 import type { Shop, PrintPreferences } from '../types';
+import {
+  getPhotoSizeOption,
+  getPhotoFinishOption,
+  getPhotoColorModeOption,
+  getPosterSizeOption,
+  getPosterMaterialOption,
+  getPosterColorModeOption,
+  getPosterFinishingOption,
+} from './printOptions.ts';
 
 export interface PrintEstimate {
   totalPrice: number;
@@ -12,17 +21,77 @@ export interface PrintEstimate {
   formatMultiplier: number;
 }
 
+function getShopVarianceFactor(shop: Shop): number {
+  const refColor = shop.pricePerPageColor > 0 ? shop.pricePerPageColor : 7;
+  return Math.max(0.85, Math.min(1.3, Number((refColor / 7).toFixed(2))));
+}
+
 export function calculatePrintEstimate(
   shop: Shop,
   preferences?: PrintPreferences
 ): PrintEstimate {
   const pageCount = Math.max(1, preferences?.pageCount || 14);
   const copies = Math.max(1, preferences?.copies || 1);
-  const isBulkMode = Boolean(preferences?.isBulkMode && copies > 1);
   const printType = preferences?.printType || 'bw';
   const format = preferences?.format || 'A4';
   const binding = preferences?.binding || 'none';
 
+  // Custom Photo Print Studio Pricing (per photo copy based on size, tone & lamination)
+  if (printType === 'photo' && preferences?.photoSize) {
+    const size = getPhotoSizeOption(preferences.photoSize);
+    const finish = getPhotoFinishOption(preferences.photoFinish);
+    const tone = getPhotoColorModeOption(preferences.photoColorMode);
+    const shopFactor = getShopVarianceFactor(shop);
+
+    const unitRate = Math.max(5, Math.round(size.guidePrice * tone.multiplier * shopFactor));
+    const printSubtotal = unitRate * copies;
+    const bindingFee = finish.surchargePerCopy * copies;
+    const totalPrice = Math.round(printSubtotal + bindingFee);
+
+    return {
+      totalPrice,
+      printSubtotal,
+      standardTotal: printSubtotal,
+      bindingFee,
+      bulkDiscount: 0,
+      unitRate,
+      effectiveCopies: copies,
+      pageCount: 1,
+      formatMultiplier: tone.multiplier,
+    };
+  }
+
+  // Custom Poster & Banner Studio Pricing (per piece based on size, material, tone & finishing)
+  if (printType === 'poster' && preferences?.posterSize) {
+    const size = getPosterSizeOption(preferences.posterSize);
+    const material = getPosterMaterialOption(preferences.posterMaterial);
+    const tone = getPosterColorModeOption(preferences.posterColorMode);
+    const finishing = getPosterFinishingOption(preferences.posterFinishing);
+    const shopFactor = getShopVarianceFactor(shop);
+
+    const unitRate = Math.max(
+      20,
+      Math.round(size.guidePrice * material.multiplier * tone.multiplier * shopFactor)
+    );
+    const printSubtotal = unitRate * copies;
+    const bindingFee = finishing.surchargePerCopy * copies;
+    const totalPrice = Math.round(printSubtotal + bindingFee);
+
+    return {
+      totalPrice,
+      printSubtotal,
+      standardTotal: printSubtotal,
+      bindingFee,
+      bulkDiscount: 0,
+      unitRate,
+      effectiveCopies: copies,
+      pageCount: 1,
+      formatMultiplier: Number((material.multiplier * tone.multiplier).toFixed(2)),
+    };
+  }
+
+  // Standard B&W / Color (and legacy fallback when photoSize / posterSize omitted)
+  const isBulkMode = Boolean(preferences?.isBulkMode && copies > 1);
   const wantsColor = printType === 'color' || printType === 'photo';
   const baseRate = wantsColor
     ? shop.pricePerPageColor > 0
