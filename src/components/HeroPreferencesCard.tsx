@@ -118,6 +118,7 @@ export const HeroPreferencesCard: React.FC<HeroPreferencesCardProps> = ({
     label: string;
     shortLabel: string;
     sub: string;
+    shortSub: string;
     image: string;
     imgStyle: React.CSSProperties;
   }[] = [
@@ -125,7 +126,8 @@ export const HeroPreferencesCard: React.FC<HeroPreferencesCardProps> = ({
       id: 'bw',
       label: 'B&W Standard',
       shortLabel: 'B&W',
-      sub: '₹1.5/pg · Fast',
+      sub: 'Crisp text · Fast',
+      shortSub: 'Fast',
       image: origamiPrintBw,
       imgStyle: { objectPosition: '76% 50%' },
     },
@@ -133,7 +135,8 @@ export const HeroPreferencesCard: React.FC<HeroPreferencesCardProps> = ({
       id: 'color',
       label: 'Color Laser',
       shortLabel: 'Color',
-      sub: '₹7.0/pg · Vivid',
+      sub: 'Vibrant · Diagrams',
+      shortSub: 'Vivid',
       image: origamiPrintColor,
       imgStyle: { objectPosition: '86% 50%' },
     },
@@ -141,7 +144,8 @@ export const HeroPreferencesCard: React.FC<HeroPreferencesCardProps> = ({
       id: 'photo',
       label: 'Glossy Photo',
       shortLabel: 'Photo',
-      sub: '₹15/pg · Gloss',
+      sub: 'Heavy GSM · Gloss',
+      shortSub: 'Gloss',
       image: origamiPrintPhoto,
       imgStyle: { objectPosition: '86% 50%' },
     },
@@ -149,7 +153,8 @@ export const HeroPreferencesCard: React.FC<HeroPreferencesCardProps> = ({
       id: 'poster',
       label: 'Wide Poster',
       shortLabel: 'Poster',
-      sub: 'A3 / A2',
+      sub: 'A3 / A2 formats',
+      shortSub: 'A3 / A2',
       image: origamiPrintPoster,
       imgStyle: { objectPosition: '90% 52%' },
     },
@@ -340,8 +345,8 @@ export const HeroPreferencesCard: React.FC<HeroPreferencesCardProps> = ({
                     >
                       {isAnyHovered && !isHovered ? t.shortLabel : t.label}
                     </div>
-                    <div className="text-[11px] sm:text-xs font-semibold text-slate-600 dark:text-slate-300 mt-1 tabular-nums whitespace-nowrap">
-                      {isAnyHovered && !isHovered ? t.sub.split(' · ')[0] : t.sub}
+                    <div className="text-[11px] sm:text-xs font-semibold text-slate-600 dark:text-slate-300 mt-1 whitespace-nowrap">
+                      {isAnyHovered && !isHovered ? t.shortSub : t.sub}
                     </div>
                   </div>
                 </button>
