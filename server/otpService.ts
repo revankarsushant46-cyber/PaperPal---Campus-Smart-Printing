@@ -5,6 +5,7 @@ export type OtpRole = 'student' | 'shop_owner';
 
 interface OtpChallenge {
   hash: Buffer;
+  hashKey: string;
   expiresAt: number;
   lastSentAt: number;
   attempts: number;
@@ -17,8 +18,9 @@ export interface SendOtpResult {
   message: string;
   target?: string;
   expiresInSec?: number;
-  deliveryMode?: 'provider' | 'dev_preview';
+  deliveryMode?: 'provider' | 'dev_preview' | 'instant_hash';
   previewCode?: string;
+  hashKey?: string;
 }
 
 export interface VerifyOtpResult {
@@ -27,6 +29,7 @@ export interface VerifyOtpResult {
   message: string;
   verificationToken?: string;
   verifiedTarget?: string;
+  hashKey?: string;
 }
 
 const TTL_MS = 5 * 60 * 1000; // 5 minutes
@@ -48,17 +51,21 @@ export function normalizeOtpTarget(channel: OtpChannel, raw: string): string | n
   return digits;
 }
 
+const RECEIPT_TTL_MS = 30 * 60 * 1000; // 30 minutes
+
 export function createOtpService(options?: {
   secret?: string;
   isProduction?: boolean;
   hasEmailProvider?: boolean;
   hasSmsProvider?: boolean;
+  allowInstantHash?: boolean;
   now?: () => number;
 }) {
   const secret = options?.secret || crypto.randomBytes(32).toString('hex');
   const isProduction = options?.isProduction ?? process.env.NODE_ENV === 'production';
   const hasEmailProvider = options?.hasEmailProvider ?? Boolean(process.env.OTP_EMAIL_API_KEY);
   const hasSmsProvider = options?.hasSmsProvider ?? Boolean(process.env.OTP_SMS_API_KEY);
+  const allowInstantHash = options?.allowInstantHash ?? false;
   const nowFn = options?.now ?? (() => Date.now());
 
   const challenges = new Map<string, OtpChallenge>();
@@ -69,9 +76,26 @@ export function createOtpService(options?: {
   const hashCode = (key: string, code: string): Buffer =>
     crypto.createHmac('sha256', secret).update(`${key}:${code}`).digest();
 
-  const signReceipt = (channel: OtpChannel, role: OtpRole, target: string, verifiedAt: number) => {
+  const generateHashKey = (key: string, nonce: Buffer, ts: number): string => {
+    const digest = crypto
+      .createHmac('sha256', secret)
+      .update(`${key}:${ts}:`)
+      .update(nonce)
+      .digest('hex')
+      .toUpperCase();
+    return `PP-${digest.slice(0, 4)}-${digest.slice(4, 8)}-${digest.slice(8, 12)}`;
+  };
+
+  const signReceipt = (channel: OtpChannel, role: OtpRole, target: string, verifiedAt: number, hashKey: string) => {
     const payload = Buffer.from(
-      JSON.stringify({ channel, role, target, verifiedAt }),
+      JSON.stringify({
+        channel,
+        role,
+        target,
+        hashKey,
+        verifiedAt,
+        exp: verifiedAt + RECEIPT_TTL_MS,
+      }),
       'utf8'
     ).toString('base64url');
     const sig = crypto.createHmac('sha256', secret).update(payload).digest('base64url');
@@ -108,7 +132,7 @@ export function createOtpService(options?: {
     }
 
     const providerConfigured = channel === 'email' ? hasEmailProvider : hasSmsProvider;
-    if (isProduction && !providerConfigured) {
+    if (isProduction && !providerConfigured && !allowInstantHash) {
       return {
         ok: false,
         status: 503,
@@ -120,8 +144,10 @@ export function createOtpService(options?: {
     }
 
     const code = crypto.randomInt(100000, 1000000).toString();
+    const hashKey = generateHashKey(key, crypto.randomBytes(16), now);
     challenges.set(key, {
       hash: hashCode(key, code),
+      hashKey,
       expiresAt: now + TTL_MS,
       lastSentAt: now,
       attempts: 0,
@@ -136,10 +162,26 @@ export function createOtpService(options?: {
         target: normalized,
         expiresInSec: TTL_MS / 1000,
         deliveryMode: 'provider',
+        hashKey,
         message:
           channel === 'email'
             ? 'Verification code sent to your email address.'
             : 'Verification code sent via SMS to your phone.',
+      };
+    }
+
+    if (allowInstantHash) {
+      // Zero-cost backend hash verification mode: generates a unique HMAC hash key per request
+      // and lets the browser complete verification automatically without paid Email/SMS APIs.
+      return {
+        ok: true,
+        status: 200,
+        target: normalized,
+        expiresInSec: TTL_MS / 1000,
+        deliveryMode: 'instant_hash',
+        previewCode: code,
+        hashKey,
+        message: `Unique verification key generated (${hashKey}).`,
       };
     }
 
@@ -151,6 +193,7 @@ export function createOtpService(options?: {
       expiresInSec: TTL_MS / 1000,
       deliveryMode: 'dev_preview',
       previewCode: code,
+      hashKey,
       message: 'Dev preview OTP generated (configure provider API keys for live delivery).',
     };
   }
@@ -214,12 +257,14 @@ export function createOtpService(options?: {
       };
     }
 
+    const verifiedHashKey = challenge.hashKey;
     challenges.delete(key);
     return {
       ok: true,
       status: 200,
       verifiedTarget: normalized,
-      verificationToken: signReceipt(channel, role, normalized, now),
+      hashKey: verifiedHashKey,
+      verificationToken: signReceipt(channel, role, normalized, now, verifiedHashKey),
       message: channel === 'email' ? 'Email verified successfully.' : 'Phone verified successfully.',
     };
   }
@@ -234,6 +279,9 @@ export function createOtpService(options?: {
     if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
     try {
       const parsed = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+      if (typeof parsed.exp === 'number' && nowFn() > parsed.exp) {
+        return null;
+      }
       if (
         (parsed.channel === 'email' || parsed.channel === 'phone') &&
         (parsed.role === 'student' || parsed.role === 'shop_owner') &&

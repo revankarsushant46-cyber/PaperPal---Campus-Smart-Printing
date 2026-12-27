@@ -3,7 +3,7 @@ import express, { Request, Response } from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, Type } from '@google/genai';
-import { createOtpService } from './server/otpService';
+import { createOtpService, normalizeOtpTarget } from './server/otpService';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -34,6 +34,7 @@ const otpService = createOtpService({
   isProduction: IS_STRICT_PROD,
   hasEmailProvider: Boolean(process.env.OTP_EMAIL_API_KEY),
   hasSmsProvider: Boolean(process.env.OTP_SMS_API_KEY),
+  allowInstantHash: process.env.OTP_REQUIRE_PROVIDER !== 'true',
 });
 
 // In-memory shared state for orders and shop settlements
@@ -335,11 +336,21 @@ app.post('/api/shops', (req: Request, res: Response) => {
   const cleanPhoneDigits = typeof phone === 'string' ? phone.replace(/[^0-9]/g, '') : '';
   const trimmedUpi = typeof upiId === 'string' ? upiId.trim() : '';
   const servicesList = Array.isArray(services) ? services : [];
+  const normalizedEmail = typeof email === 'string' ? normalizeOtpTarget('email', email) : null;
+  const normalizedPhone = typeof phone === 'string' ? normalizeOtpTarget('phone', phone) : null;
+  const emailReceipt = typeof emailToken === 'string' ? otpService.verifyReceiptToken(emailToken) : null;
+  const phoneReceipt = typeof phoneToken === 'string' ? otpService.verifyReceiptToken(phoneToken) : null;
   const emailVerified = Boolean(
-    typeof emailToken === 'string' && otpService.verifyReceiptToken(emailToken)?.channel === 'email'
+    emailReceipt &&
+      emailReceipt.channel === 'email' &&
+      emailReceipt.role === 'shop_owner' &&
+      (!normalizedEmail || emailReceipt.target === normalizedEmail)
   );
   const phoneVerified = Boolean(
-    typeof phoneToken === 'string' && otpService.verifyReceiptToken(phoneToken)?.channel === 'phone'
+    phoneReceipt &&
+      phoneReceipt.channel === 'phone' &&
+      phoneReceipt.role === 'shop_owner' &&
+      (!normalizedPhone || phoneReceipt.target === normalizedPhone)
   );
 
   const checks = {

@@ -115,3 +115,49 @@ test('resolveAppMode & Google Maps redirect URL helpers behave accurately', () =
     'https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=Campus+Xerox&destination=Hostel+Quad+4'
   );
 });
+
+test('instant_hash mode generates unique keys each time, verifies once, and expires receipts', () => {
+  let clock = 5_000_000;
+  const svc = createOtpService({
+    secret: 'unit-test-hash-secret',
+    isProduction: true,
+    hasEmailProvider: false,
+    hasSmsProvider: false,
+    allowInstantHash: true,
+    now: () => clock,
+  });
+
+  const first = svc.sendOtp({ channel: 'email', target: 'a@campus.edu', role: 'student' });
+  assert.equal(first.ok, true);
+  assert.equal(first.deliveryMode, 'instant_hash');
+  assert.match(first.hashKey || '', /^PP-[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{4}$/);
+
+  const verified1 = svc.verifyOtp({
+    channel: 'email',
+    target: 'a@campus.edu',
+    role: 'student',
+    code: first.previewCode!,
+  });
+  assert.equal(verified1.ok, true);
+  assert.equal(verified1.hashKey, first.hashKey);
+  assert.ok(svc.verifyReceiptToken(verified1.verificationToken!));
+
+  // Challenge is single-use: replaying the same code fails
+  const replay = svc.verifyOtp({
+    channel: 'email',
+    target: 'a@campus.edu',
+    role: 'student',
+    code: first.previewCode!,
+  });
+  assert.equal(replay.ok, false);
+
+  // Next request after cooldown gets a brand-new unique hash key
+  clock += 31 * 1000;
+  const second = svc.sendOtp({ channel: 'email', target: 'a@campus.edu', role: 'student' });
+  assert.equal(second.ok, true);
+  assert.notEqual(second.hashKey, first.hashKey);
+
+  // Receipt expires after 30 minutes
+  clock += 31 * 60 * 1000;
+  assert.equal(svc.verifyReceiptToken(verified1.verificationToken!), null);
+});

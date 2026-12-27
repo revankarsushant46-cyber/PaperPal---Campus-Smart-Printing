@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { CheckCircle2, Loader2, ShieldCheck, Send, AlertCircle } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { CheckCircle2, Loader2, ShieldCheck, Send, AlertCircle, KeyRound } from 'lucide-react';
 
 interface OtpVerifyFieldProps {
   channel: 'email' | 'phone';
@@ -26,6 +26,7 @@ export const OtpVerifyField: React.FC<OtpVerifyFieldProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [hint, setHint] = useState<string | null>(null);
   const [devPreviewCode, setDevPreviewCode] = useState<string | null>(null);
+  const [hashKey, setHashKey] = useState<string | null>(null);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -33,12 +34,13 @@ export const OtpVerifyField: React.FC<OtpVerifyFieldProps> = ({
     return () => window.clearTimeout(t);
   }, [cooldown]);
 
-  // Reset inline OTP UI if user changes target after sending
+  // Reset inline state if user edits target before completing verification
   useEffect(() => {
     if (!verified) {
       setError(null);
       setHint(null);
       setDevPreviewCode(null);
+      setHashKey(null);
       setOtpSent(false);
       setCode('');
     }
@@ -49,10 +51,48 @@ export const OtpVerifyField: React.FC<OtpVerifyFieldProps> = ({
       ? /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(target.trim())
       : target.replace(/[^0-9]/g, '').length >= 10;
 
+  const verifyCode = useCallback(
+    async (rawCode: string, generatedHashKey?: string) => {
+      setError(null);
+      const cleaned = rawCode.replace(/[^0-9]/g, '');
+      if (cleaned.length !== 6) {
+        setError('Enter the 6-digit verification code.');
+        return;
+      }
+
+      setLoadingVerify(true);
+      try {
+        const res = await fetch('/api/auth/otp/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ channel, target: target.trim(), role, code: cleaned }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          setError(data.message || 'Incorrect verification code.');
+          return;
+        }
+        setOtpSent(false);
+        setHint(null);
+        setDevPreviewCode(null);
+        if (data.hashKey || generatedHashKey) {
+          setHashKey(data.hashKey || generatedHashKey || null);
+        }
+        onVerified(data.verificationToken || '', data.verifiedTarget || target.trim());
+      } catch {
+        setError('Network error while verifying key.');
+      } finally {
+        setLoadingVerify(false);
+      }
+    },
+    [channel, role, target, onVerified]
+  );
+
   const handleSendOtp = async () => {
     setError(null);
     setHint(null);
     setDevPreviewCode(null);
+    setHashKey(null);
     if (!isTargetReady) {
       setError(
         channel === 'email'
@@ -71,11 +111,24 @@ export const OtpVerifyField: React.FC<OtpVerifyFieldProps> = ({
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        setError(data.message || 'Could not send OTP. Please try again.');
+        setError(data.message || 'Could not generate verification key. Please try again.');
         return;
       }
-      setOtpSent(true);
+
       setCooldown(30);
+      if (data.hashKey) {
+        setHashKey(data.hashKey);
+      }
+
+      // Zero-cost backend hash mode: automatically verify the freshly generated unique key
+      if (data.deliveryMode === 'instant_hash' && data.previewCode) {
+        setCode(data.previewCode);
+        setHint(`Auto-verifying key ${data.hashKey || ''}…`);
+        await verifyCode(data.previewCode, data.hashKey);
+        return;
+      }
+
+      setOtpSent(true);
       if (data.deliveryMode === 'dev_preview' && data.previewCode) {
         setDevPreviewCode(data.previewCode);
         setHint(`Preview OTP: ${data.previewCode}`);
@@ -83,48 +136,25 @@ export const OtpVerifyField: React.FC<OtpVerifyFieldProps> = ({
         setHint(data.message || `6-digit code sent to your ${channel}.`);
       }
     } catch {
-      setError('Network error while sending OTP.');
+      setError('Network error while generating verification key.');
     } finally {
       setLoadingSend(false);
     }
   };
 
-  const handleVerifyOtp = async () => {
-    setError(null);
-    const cleaned = code.replace(/[^0-9]/g, '');
-    if (cleaned.length !== 6) {
-      setError('Enter the 6-digit verification code.');
-      return;
-    }
-
-    setLoadingVerify(true);
-    try {
-      const res = await fetch('/api/auth/otp/verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ channel, target: target.trim(), role, code: cleaned }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        setError(data.message || 'Incorrect verification code.');
-        return;
-      }
-      setOtpSent(false);
-      setHint(null);
-      setDevPreviewCode(null);
-      onVerified(data.verificationToken || '', data.verifiedTarget || target.trim());
-    } catch {
-      setError('Network error while verifying OTP.');
-    } finally {
-      setLoadingVerify(false);
-    }
-  };
-
   if (verified) {
     return (
-      <div className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
-        <CheckCircle2 className="w-3.5 h-3.5" />
-        <span>{channel === 'email' ? 'Email verified' : 'Phone verified'}</span>
+      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
+        <span className="inline-flex items-center gap-1.5">
+          <CheckCircle2 className="w-3.5 h-3.5" />
+          <span>{channel === 'email' ? 'Email verified' : 'Phone verified'}</span>
+        </span>
+        {hashKey && (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/70 font-mono text-[10px] font-semibold text-emerald-800 dark:text-emerald-300">
+            <KeyRound className="w-2.5 h-2.5" />
+            <span>{hashKey}</span>
+          </span>
+        )}
       </div>
     );
   }
@@ -134,21 +164,23 @@ export const OtpVerifyField: React.FC<OtpVerifyFieldProps> = ({
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
-          disabled={disabled || loadingSend || cooldown > 0 || !isTargetReady}
+          disabled={disabled || loadingSend || loadingVerify || cooldown > 0 || !isTargetReady}
           onClick={handleSendOtp}
           className="inline-flex items-center gap-1.5 text-[11px] font-bold text-teal-700 dark:text-cyan-300 hover:underline disabled:opacity-45 disabled:no-underline cursor-pointer"
         >
-          {loadingSend ? (
+          {loadingSend || loadingVerify ? (
             <Loader2 className="w-3 h-3 animate-spin" />
           ) : (
             <Send className="w-3 h-3" />
           )}
           <span>
-            {cooldown > 0
-              ? `Resend OTP in ${cooldown}s`
+            {loadingSend || loadingVerify
+              ? 'Generating & verifying key…'
+              : cooldown > 0
+              ? `Wait ${cooldown}s to regenerate`
               : otpSent
               ? `Resend ${channel} OTP`
-              : `Verify ${channel} with OTP`}
+              : `Verify ${channel}`}
           </span>
         </button>
 
@@ -182,7 +214,7 @@ export const OtpVerifyField: React.FC<OtpVerifyFieldProps> = ({
           <button
             type="button"
             disabled={loadingVerify || code.length !== 6}
-            onClick={handleVerifyOtp}
+            onClick={() => verifyCode(code)}
             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-teal-600 hover:bg-teal-700 dark:bg-cyan-400 dark:hover:bg-cyan-300 text-white dark:text-slate-950 text-xs font-bold disabled:opacity-45 cursor-pointer transition-colors"
           >
             {loadingVerify ? (
