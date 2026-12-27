@@ -41,6 +41,17 @@
     letter-spacing: -0.02em;
     text-wrap: balance;
   }
+
+  input[type='number']::-webkit-inner-spin-button,
+  input[type='number']::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  input[type='number'] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
 }
 
 /* Subtle architectural grid background for splash/hero visual depth */

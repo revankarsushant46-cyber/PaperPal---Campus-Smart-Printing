@@ -1,7 +1,12 @@
 import React, { useState, useEffect } from 'react';
+import { motion } from 'motion/react';
 import { PrintPreferences, PrintType, PaperFormat, BindingType } from '../types';
-import { FileText, Palette, Image as ImageIcon, Sparkles, ChevronDown, Plus, Minus, Search, Star, RotateCcw, Bookmark, ShieldCheck, Layers, ArrowRight } from 'lucide-react';
+import { Check, Plus, Minus, Search, Star, RotateCcw, Bookmark, ShieldCheck, Layers, ArrowRight } from 'lucide-react';
 import { TimePolyBanner, DayPeriod } from './TimePolyBanner';
+import origamiPrintBw from '../assets/images/origami_print_bw_1798363175341.jpg';
+import origamiPrintColor from '../assets/images/origami_print_color_1798363176259.jpg';
+import origamiPrintPhoto from '../assets/images/origami_print_photo_1798363176194.jpg';
+import origamiPrintPoster from '../assets/images/origami_print_poster_1798363175200.jpg';
 
 interface HeroPreferencesCardProps {
   preferences: PrintPreferences;
@@ -20,6 +25,13 @@ function getDayPeriod(hour: number): DayPeriod {
   if (hour >= 17 && hour < 21) return 'evening';
   return 'night';
 }
+
+const CAPSULE_SPRING = {
+  type: 'spring' as const,
+  stiffness: 420,
+  damping: 24,
+  mass: 0.7,
+};
 
 const PERIOD_META: Record<
   DayPeriod,
@@ -85,7 +97,7 @@ export const HeroPreferencesCard: React.FC<HeroPreferencesCardProps> = ({
   onViewStarred,
   userName = 'Alex',
 }) => {
-  const [isDetailedTypeOpen, setIsDetailedTypeOpen] = useState(false);
+  const [hoveredType, setHoveredType] = useState<PrintType | null>(null);
   const [now, setNow] = useState<Date>(() => new Date());
 
   // Automatically stay synced with the user's real local clock
@@ -101,11 +113,46 @@ export const HeroPreferencesCard: React.FC<HeroPreferencesCardProps> = ({
   const meta = PERIOD_META[period];
   const formattedTime = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
-  const printTypes: { id: PrintType; label: string; sub: string; icon: React.FC<any> }[] = [
-    { id: 'bw', label: 'B&W Standard', sub: '₹1.5/pg · Fastest', icon: FileText },
-    { id: 'color', label: 'Color Laser', sub: '₹7.0/pg · Vibrant', icon: Palette },
-    { id: 'photo', label: 'Glossy / Photo', sub: '₹15.0/pg · Heavy GSM', icon: ImageIcon },
-    { id: 'poster', label: 'Wide Poster', sub: 'A3 / A2 formats', icon: Sparkles },
+  const printTypes: {
+    id: PrintType;
+    label: string;
+    shortLabel: string;
+    sub: string;
+    image: string;
+    imgStyle: React.CSSProperties;
+  }[] = [
+    {
+      id: 'bw',
+      label: 'B&W Standard',
+      shortLabel: 'B&W',
+      sub: '₹1.5/pg · Fast',
+      image: origamiPrintBw,
+      imgStyle: { objectPosition: '76% 50%' },
+    },
+    {
+      id: 'color',
+      label: 'Color Laser',
+      shortLabel: 'Color',
+      sub: '₹7.0/pg · Vivid',
+      image: origamiPrintColor,
+      imgStyle: { objectPosition: '86% 50%' },
+    },
+    {
+      id: 'photo',
+      label: 'Glossy Photo',
+      shortLabel: 'Photo',
+      sub: '₹15/pg · Gloss',
+      image: origamiPrintPhoto,
+      imgStyle: { objectPosition: '86% 50%' },
+    },
+    {
+      id: 'poster',
+      label: 'Wide Poster',
+      shortLabel: 'Poster',
+      sub: 'A3 / A2',
+      image: origamiPrintPoster,
+      imgStyle: { objectPosition: '90% 52%' },
+    },
   ];
 
   const formats: PaperFormat[] = ['A4', 'A3', 'Letter'];
@@ -128,7 +175,7 @@ export const HeroPreferencesCard: React.FC<HeroPreferencesCardProps> = ({
   };
 
   const incrementCopies = () => {
-    onChangePreferences({ ...preferences, copies: preferences.copies + 1 });
+    onChangePreferences({ ...preferences, copies: Math.min(999, preferences.copies + 1) });
   };
 
   const decrementCopies = () => {
@@ -203,47 +250,99 @@ export const HeroPreferencesCard: React.FC<HeroPreferencesCardProps> = ({
 
       {/* Preferences Controls */}
       <div className="relative z-10 px-5 sm:px-6 lg:px-7 py-6 space-y-5">
-        {/* Print Type */}
+        {/* Print Type — Full-frame right-anchored origami cards with hover-expand */}
         <div>
-          <div className="flex items-center justify-between mb-2.5">
+          <div className="mb-2.5">
             <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
               Print type
             </label>
-            <button
-              type="button"
-              onClick={() => setIsDetailedTypeOpen(!isDetailedTypeOpen)}
-              className="text-xs text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white flex items-center gap-1 cursor-pointer transition-colors"
-            >
-              <span>{preferences.printType.toUpperCase()} selected</span>
-              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isDetailedTypeOpen ? 'rotate-180' : ''}`} />
-            </button>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div
+            className="flex flex-col sm:flex-row gap-3"
+            onMouseLeave={() => setHoveredType(null)}
+          >
             {printTypes.map((t) => {
-              const Icon = t.icon;
               const isSelected = preferences.printType === t.id;
+              const isHovered = hoveredType === t.id;
+              const isAnyHovered = hoveredType !== null;
+              const flexClass = isAnyHovered
+                ? isHovered
+                  ? 'sm:flex-[1.78]'
+                  : 'sm:flex-[0.76]'
+                : 'sm:flex-1';
+
               return (
                 <button
                   key={t.id}
                   type="button"
                   onClick={() => updateType(t.id)}
-                  className={`p-3.5 rounded-md border transition-all text-left cursor-pointer flex flex-col gap-2.5 ${
+                  onMouseEnter={() => setHoveredType(t.id)}
+                  onFocus={() => setHoveredType(t.id)}
+                  onBlur={() => setHoveredType(null)}
+                  className={`group relative overflow-hidden rounded-lg border text-left cursor-pointer h-28 sm:h-32 min-w-0 flex items-end p-4 transition-[flex-grow,border-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${flexClass} ${
                     isSelected
-                      ? 'bg-teal-50/70 dark:bg-teal-950/50 border-teal-600 dark:border-teal-400 text-slate-900 dark:text-white ring-1 ring-teal-600/20 dark:ring-teal-400/20'
-                      : 'bg-white dark:bg-slate-900/50 hover:bg-slate-50 dark:hover:bg-slate-800/60 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800'
+                      ? 'border-cyan-500 dark:border-cyan-400 bg-white dark:bg-[#0f1a22] ring-1 ring-cyan-500/25 dark:ring-cyan-400/25 shadow-[0_10px_28px_-14px_rgba(6,182,212,0.45)]'
+                      : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f1a22] hover:border-cyan-300 dark:hover:border-cyan-700'
                   }`}
                 >
-                  <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${
-                    isSelected
-                      ? 'bg-teal-600 dark:bg-teal-500 text-white dark:text-slate-950'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                  }`}>
-                    <Icon className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold leading-tight truncate">{t.label}</div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5 tabular-nums">{t.sub}</div>
+                  {/* Full-frame origami image anchored to the right edge, fading smoothly left */}
+                  <img
+                    src={t.image}
+                    alt=""
+                    aria-hidden="true"
+                    style={{
+                      ...t.imgStyle,
+                      maskImage:
+                        'linear-gradient(to left, rgba(0,0,0,1) 0%, rgba(0,0,0,0.88) 38%, rgba(0,0,0,0.18) 64%, rgba(0,0,0,0) 84%)',
+                      WebkitMaskImage:
+                        'linear-gradient(to left, rgba(0,0,0,1) 0%, rgba(0,0,0,0.88) 38%, rgba(0,0,0,0.18) 64%, rgba(0,0,0,0) 84%)',
+                    }}
+                    className={`pointer-events-none select-none absolute inset-y-0 right-0 h-full w-[88%] object-cover transition-transform duration-500 ease-out dark:opacity-80 dark:brightness-90 ${
+                      isHovered ? 'scale-110' : 'scale-105'
+                    }`}
+                  />
+
+                  {/* Crisp left-to-right scrim guaranteeing strong contrast in both light & dark modes */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white from-[28%] via-white/85 via-[56%] to-transparent dark:from-[#0f1a22] dark:from-[30%] dark:via-[#0f1a22]/85 dark:via-[58%] dark:to-transparent"
+                  />
+
+                  {/* Subtle cyan tint wash on active card */}
+                  {isSelected && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-cyan-500/10 via-transparent to-cyan-400/10 dark:from-cyan-400/14 dark:to-cyan-300/8"
+                    />
+                  )}
+
+                  {/* Selected top-right filled cyan checkmark circle badge */}
+                  <span
+                    aria-hidden="true"
+                    className={`absolute top-2.5 right-2.5 z-10 w-6 h-6 rounded-full flex items-center justify-center transition-all duration-200 ${
+                      isSelected
+                        ? 'bg-cyan-500 dark:bg-cyan-400 text-white dark:text-slate-950 scale-100 opacity-100 shadow-sm'
+                        : 'scale-75 opacity-0 pointer-events-none'
+                    }`}
+                  >
+                    <Check className="w-3.5 h-3.5 stroke-[3]" />
+                  </span>
+
+                  {/* Bold title & subtext anchored cleanly on the crisp faded left side */}
+                  <div className="relative z-10 min-w-0 max-w-[82%]">
+                    <div
+                      className={`text-[15px] sm:text-[15.5px] xl:text-[17px] font-extrabold tracking-[-0.025em] leading-[1.12] transition-colors ${
+                        isSelected
+                          ? 'text-slate-950 dark:text-white'
+                          : 'text-slate-900 dark:text-slate-100'
+                      }`}
+                    >
+                      {isAnyHovered && !isHovered ? t.shortLabel : t.label}
+                    </div>
+                    <div className="text-[11px] sm:text-xs font-semibold text-slate-600 dark:text-slate-300 mt-1 tabular-nums whitespace-nowrap">
+                      {isAnyHovered && !isHovered ? t.sub.split(' · ')[0] : t.sub}
+                    </div>
                   </div>
                 </button>
               );
@@ -253,30 +352,40 @@ export const HeroPreferencesCard: React.FC<HeroPreferencesCardProps> = ({
 
         {/* Format, Copies & Binding */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          {/* Format */}
+          {/* Format — Smooth bouncy sliding capsule */}
           <div>
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
               Paper format
             </label>
-            <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 dark:bg-slate-900 rounded-lg border border-slate-200/80 dark:border-slate-800">
-              {formats.map((fmt) => (
-                <button
-                  key={fmt}
-                  type="button"
-                  onClick={() => updateFormat(fmt)}
-                  className={`py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
-                    preferences.format === fmt
-                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  {fmt}
-                </button>
-              ))}
+            <div className="relative grid grid-cols-3 gap-1 p-1 bg-slate-100 dark:bg-slate-900 rounded-lg border border-slate-200/80 dark:border-slate-800">
+              {formats.map((fmt) => {
+                const active = preferences.format === fmt;
+                return (
+                  <button
+                    key={fmt}
+                    type="button"
+                    onClick={() => updateFormat(fmt)}
+                    className={`relative py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer z-10 ${
+                      active
+                        ? 'text-slate-950 dark:text-white'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="paper-format-capsule"
+                        transition={CAPSULE_SPRING}
+                        className="absolute inset-0 -z-10 rounded-md bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700/80 shadow-xs"
+                      />
+                    )}
+                    {fmt}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          {/* Copies */}
+          {/* Copies — Clean text field without native spinner arrows */}
           <div>
             <div className="flex items-center justify-between mb-2">
               <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
@@ -300,22 +409,23 @@ export const HeroPreferencesCard: React.FC<HeroPreferencesCardProps> = ({
                 <Minus className="w-3.5 h-3.5" />
               </button>
 
-              <div className="flex items-center justify-center flex-1 gap-1 px-1">
+              <div className="flex items-center justify-center flex-1 gap-1.5 px-1">
                 <input
-                  type="number"
-                  min="1"
-                  max="999"
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
                   aria-label="Number of copies"
                   value={preferences.copies}
                   onChange={(e) => {
-                    const parsed = parseInt(e.target.value, 10);
+                    const digits = e.target.value.replace(/[^0-9]/g, '');
+                    const parsed = parseInt(digits, 10);
                     onChangePreferences({
                       ...preferences,
                       copies: isNaN(parsed) ? 1 : Math.max(1, Math.min(999, parsed)),
                     });
                   }}
                   className="w-12 text-center text-sm font-bold text-slate-900 dark:text-white focus:outline-hidden bg-transparent tabular-nums"
-                  title="Click to type exact number of copies"
+                  title="Type exact number of copies"
                 />
                 <span className="text-xs text-slate-500 dark:text-slate-400">
                   {preferences.copies === 1 ? 'copy' : 'copies'}
@@ -334,27 +444,37 @@ export const HeroPreferencesCard: React.FC<HeroPreferencesCardProps> = ({
             </div>
           </div>
 
-          {/* Binding */}
+          {/* Binding — Smooth bouncy sliding capsule */}
           <div>
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
               Binding
             </label>
-            <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 dark:bg-slate-900 rounded-lg border border-slate-200/80 dark:border-slate-800">
-              {bindings.map((b) => (
-                <button
-                  key={b.id}
-                  type="button"
-                  onClick={() => updateBinding(b.id)}
-                  className={`py-2 px-1 text-xs font-semibold rounded-md truncate transition-colors cursor-pointer ${
-                    preferences.binding === b.id
-                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                  title={b.label}
-                >
-                  {b.label.split(' ')[0]}
-                </button>
-              ))}
+            <div className="relative grid grid-cols-3 gap-1 p-1 bg-slate-100 dark:bg-slate-900 rounded-lg border border-slate-200/80 dark:border-slate-800">
+              {bindings.map((b) => {
+                const active = preferences.binding === b.id;
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => updateBinding(b.id)}
+                    className={`relative py-2 px-1 text-xs font-semibold rounded-md truncate transition-colors cursor-pointer z-10 ${
+                      active
+                        ? 'text-slate-950 dark:text-white'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                    title={b.label}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="binding-capsule"
+                        transition={CAPSULE_SPRING}
+                        className="absolute inset-0 -z-10 rounded-md bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700/80 shadow-xs"
+                      />
+                    )}
+                    {b.label.split(' ')[0]}
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -442,12 +562,13 @@ export const HeroPreferencesCard: React.FC<HeroPreferencesCardProps> = ({
                   </button>
 
                   <input
-                    type="number"
-                    min="2"
-                    max="999"
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
                     value={preferences.copies}
                     onChange={(e) => {
-                      const val = parseInt(e.target.value, 10);
+                      const digits = e.target.value.replace(/[^0-9]/g, '');
+                      const val = parseInt(digits, 10);
                       onChangePreferences({
                         ...preferences,
                         copies: isNaN(val) ? 2 : Math.max(2, Math.min(999, val)),
@@ -460,7 +581,7 @@ export const HeroPreferencesCard: React.FC<HeroPreferencesCardProps> = ({
                   <button
                     type="button"
                     onClick={() =>
-                      onChangePreferences({ ...preferences, copies: preferences.copies + 1 })
+                      onChangePreferences({ ...preferences, copies: Math.min(999, preferences.copies + 1) })
                     }
                     className="w-8 h-8 rounded-md flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer"
                     title="Increase copies"

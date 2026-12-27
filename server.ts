@@ -291,6 +291,51 @@ app.post('/api/orders/:id/verify-otp', (req: Request, res: Response) => {
   return res.status(400).json({ success: false, error: 'Incorrect 4-digit OTP. Ask student to check PaperPal app.' });
 });
 
+// Shop Registration & Verification API
+let registeredShops: any[] = [];
+
+app.post('/api/shops', (req: Request, res: Response) => {
+  const { name, address, phone, upiId, services, openHours } = req.body || {};
+  const trimmedName = typeof name === 'string' ? name.trim() : '';
+  const trimmedAddress = typeof address === 'string' ? address.trim() : '';
+  const cleanPhoneDigits = typeof phone === 'string' ? phone.replace(/[^0-9]/g, '') : '';
+  const trimmedUpi = typeof upiId === 'string' ? upiId.trim() : '';
+  const servicesList = Array.isArray(services) ? services : [];
+
+  const checks = {
+    locationValid: trimmedAddress.length >= 5,
+    phoneValid: cleanPhoneDigits.length >= 10,
+    upiValid: /^[\w.\-]{2,}@[a-zA-Z]{2,}$/.test(trimmedUpi),
+    catalogValid: servicesList.length > 0,
+  };
+
+  if (!trimmedName || !checks.locationValid || !checks.phoneValid || !checks.upiValid) {
+    return res.status(400).json({
+      success: false,
+      checks,
+      error: 'Please verify shop name, campus location, phone number, and UPI VPA.',
+    });
+  }
+
+  const record = {
+    id: `shop-api-${Date.now()}`,
+    name: trimmedName,
+    address: trimmedAddress,
+    phone: typeof phone === 'string' ? phone.trim() : '',
+    upiId: trimmedUpi,
+    openHours: typeof openHours === 'string' ? openHours.trim() : 'Mon–Sat · 8:30 AM – 9:00 PM',
+    servicesCount: servicesList.length,
+    verifiedAt: new Date().toISOString(),
+  };
+
+  registeredShops.unshift(record);
+  return res.status(201).json({ success: true, checks, shop: record });
+});
+
+app.get('/api/shops', (_req: Request, res: Response) => {
+  res.json(registeredShops);
+});
+
 // Reviews API to enhance Specialist badge and discoverability
 let globalReviews: any[] = [];
 
