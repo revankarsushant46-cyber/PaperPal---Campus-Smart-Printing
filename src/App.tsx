@@ -326,10 +326,11 @@ export default function App() {
   // Active uploaded document
   const [activeDoc, setActiveDoc] = useState<UploadedDoc>({
     id: 'doc-uploaded',
-    name: 'Machine_Learning_Project_Report_v2.pdf',
-    size: '2.4 MB',
+    name: 'ML_Project_Report.pdf',
+    size: '7 KB',
     fileType: 'application/pdf',
-    pageCount: 14,
+    pageCount: 2,
+    previewUrl: '/assets/demo-pdfs/ML_Project_Report.pdf',
     rotation: 0,
     croppedBorders: false,
     excludedPages: [],
@@ -340,6 +341,7 @@ export default function App() {
   const [deliveryFee, setDeliveryFee] = useState(0);
 
   // Active Order, Quick Commerce Multi-Print Bundle & Directions Modal
+  const [recentOrders, setRecentOrders] = useState<Order[]>([]);
   const [activeOrder, setActiveOrder] = useState<Order | null>(null);
   const [bundleOrders, setBundleOrders] = useState<Order[]>([]);
   const [postPayStepOverride, setPostPayStepOverride] = useState<
@@ -393,6 +395,7 @@ export default function App() {
       });
 
       unsubOrders = subscribeOrdersForStudent(authUser.uid, (orders) => {
+        setRecentOrders(orders);
         const pending = orders.find((o) => o.status !== 'delivered' && o.status !== 'cancelled');
         if (pending) {
           setActiveOrder(pending);
@@ -403,6 +406,7 @@ export default function App() {
         .then((res) => (res.ok ? res.json() : []))
         .then((data: Order[]) => {
           if (data && data.length > 0) {
+            setRecentOrders(data);
             const pending = data.find((o) => o.status !== 'delivered' && o.status !== 'cancelled');
             if (pending) {
               setActiveOrder(pending);
@@ -559,6 +563,7 @@ export default function App() {
   // Once order is created/paid
   const handleOrderCreated = (order: Order) => {
     setActiveOrder(order);
+    setRecentOrders((prev) => [order, ...prev.filter((o) => o.id !== order.id)]);
     setPostPayStepOverride('choose_fulfillment');
     if (authUser) {
       createOrderInFirestore(authUser.uid, order, authUser.uid).catch((e) =>
@@ -911,6 +916,7 @@ export default function App() {
                     {/* Right 5 Columns: AI Recommendations Presets */}
                     <div className="lg:col-span-5">
                       <ImpactWidget
+                        recentOrders={recentOrders}
                         onApplyPresetAndFindShop={handleApplyPresetAndFindShop}
                       />
                     </div>

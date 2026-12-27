@@ -1,0 +1,113 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [7 0 R 9 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+5 0 obj
+<< /Title (ML Project Report) /Author (PaperPal Campus Demo) /Creator (PaperPal PDF Fixture) >>
+endobj
+6 0 obj
+<< /Length 3441 >>
+stream
+q 0.05 0.58 0.53 rg 0 834 595 8 re f Q
+q 0.05 0.52 0.49 rg BT /F2 8.5 Tf 1 0 0 1 52 804 Tm (DEPARTMENT OF COMPUTER SCIENCE   CAPSTONE DRAFT) Tj ET Q
+q 0.42 0.49 0.56 rg BT /F1 8.5 Tf 1 0 0 1 488 804 Tm (PAGE 1 OF 2) Tj ET Q
+q 0.06 0.1 0.16 rg BT /F2 20 Tf 1 0 0 1 52 774 Tm (ML Project Report: Image Classification) Tj ET Q
+q 0.35 0.42 0.49 rg BT /F1 10.5 Tf 1 0 0 1 52 756 Tm (Author: Alex Verma \(Roll 21CS1042\)   |   Course: CS412 Machine Learning Lab) Tj ET Q
+q 0.82 0.88 0.9 RG 1 w 52 742 m 543 742 l S Q
+q 0.94 0.98 0.98 rg 52 668 491 54 re f Q
+q 0.05 0.45 0.42 rg BT /F2 9.5 Tf 1 0 0 1 66 704 Tm (1. ABSTRACT) Tj ET Q
+q 0.15 0.2 0.26 rg BT /F1 10.5 Tf 1 0 0 1 66 686 Tm (This report documents a lightweight convolutional pipeline trained for campus document) Tj ET Q
+q 0.15 0.2 0.26 rg BT /F1 10.5 Tf 1 0 0 1 66 672 Tm (scanning and optical character recogniton under low-light hostel desk conditions.) Tj ET Q
+q 0.07 0.12 0.18 rg BT /F2 12 Tf 1 0 0 1 52 636 Tm (2. Performnce Overview & Baseline Objectives) Tj ET Q
+q 0.2 0.26 0.32 rg BT /F1 10.5 Tf 1 0 0 1 52 614 Tm (Our team compared three classic vision backbones against a quantized MobileNetV3 model.) Tj ET Q
+q 0.2 0.26 0.32 rg BT /F1 10.5 Tf 1 0 0 1 52 597 Tm (The baseline algoritms were benchmarked using identical batch sizes and learning-rate warmup) Tj ET Q
+q 0.2 0.26 0.32 rg BT /F1 10.5 Tf 1 0 0 1 52 580 Tm (schedules on an edge GPU node located in Academic Block 3.) Tj ET Q
+q 0.97 0.98 0.99 rg 52 466 491 90 re f Q
+q 0.82 0.86 0.9 RG 0.6 w 52 534 m 543 534 l S Q
+q 0.3 0.37 0.44 rg BT /F2 9.5 Tf 1 0 0 1 66 541 Tm (MODEL) Tj ET Q
+q 0.3 0.37 0.44 rg BT /F2 9.5 Tf 1 0 0 1 220 541 Tm (TOP-1 ACC) Tj ET Q
+q 0.3 0.37 0.44 rg BT /F2 9.5 Tf 1 0 0 1 330 541 Tm (LATENCY) Tj ET Q
+q 0.3 0.37 0.44 rg BT /F2 9.5 Tf 1 0 0 1 445 541 Tm (FOOTPRINT) Tj ET Q
+q 0.15 0.2 0.26 rg BT /F1 10 Tf 1 0 0 1 66 514 Tm (ResNet-18 Baseline) Tj ET Q
+q 0.15 0.2 0.26 rg BT /F1 10 Tf 1 0 0 1 220 514 Tm (91.2%) Tj ET Q
+q 0.15 0.2 0.26 rg BT /F1 10 Tf 1 0 0 1 330 514 Tm (42.4 ms) Tj ET Q
+q 0.15 0.2 0.26 rg BT /F1 10 Tf 1 0 0 1 445 514 Tm (44.6 MB) Tj ET Q
+q 0.15 0.2 0.26 rg BT /F1 10 Tf 1 0 0 1 66 494 Tm (EfficientNet-B0) Tj ET Q
+q 0.15 0.2 0.26 rg BT /F1 10 Tf 1 0 0 1 220 494 Tm (93.8%) Tj ET Q
+q 0.15 0.2 0.26 rg BT /F1 10 Tf 1 0 0 1 330 494 Tm (31.9 ms) Tj ET Q
+q 0.15 0.2 0.26 rg BT /F1 10 Tf 1 0 0 1 445 494 Tm (21.3 MB) Tj ET Q
+q 0.05 0.48 0.44 rg BT /F2 10 Tf 1 0 0 1 66 474 Tm (MobileNetV3 \(Ours\)) Tj ET Q
+q 0.05 0.48 0.44 rg BT /F2 10 Tf 1 0 0 1 220 474 Tm (94.4%) Tj ET Q
+q 0.05 0.48 0.44 rg BT /F2 10 Tf 1 0 0 1 330 474 Tm (11.2 ms) Tj ET Q
+q 0.05 0.48 0.44 rg BT /F2 10 Tf 1 0 0 1 445 474 Tm (9.8 MB) Tj ET Q
+q 0.07 0.12 0.18 rg BT /F2 12 Tf 1 0 0 1 52 430 Tm (3. Training Notes & Preprocessing) Tj ET Q
+q 0.2 0.26 0.32 rg BT /F1 10.5 Tf 1 0 0 1 52 408 Tm (Input scans are deskewed, contrast-normalized, and resized to 224 x 224 RGB tensors.) Tj ET Q
+q 0.2 0.26 0.32 rg BT /F1 10.5 Tf 1 0 0 1 52 391 Tm (Random perspective jitter improved generalization on spiral-bound notebook photos.) Tj ET Q
+q 0.2 0.26 0.32 rg BT /F1 10.5 Tf 1 0 0 1 52 374 Tm (Mixed-precision training reduced total epoch wall time from 14 minutes to 5.5 minutes.) Tj ET Q
+q 0.84 0.88 0.91 RG 0.6 w 52 58 m 543 58 l S Q
+q 0.45 0.51 0.57 rg BT /F1 8.5 Tf 1 0 0 1 52 42 Tm (ML_Project_Report.pdf     CS412 Draft for Print Review) Tj ET Q
+q 0.45 0.51 0.57 rg BT /F1 8.5 Tf 1 0 0 1 502 42 Tm (1 / 2) Tj ET Q
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >>
+endobj
+8 0 obj
+<< /Length 2531 >>
+stream
+q 0.05 0.58 0.53 rg 0 834 595 8 re f Q
+q 0.05 0.52 0.49 rg BT /F2 8.5 Tf 1 0 0 1 52 804 Tm (DEPARTMENT OF COMPUTER SCIENCE   CAPSTONE DRAFT) Tj ET Q
+q 0.42 0.49 0.56 rg BT /F1 8.5 Tf 1 0 0 1 488 804 Tm (PAGE 2 OF 2) Tj ET Q
+q 0.06 0.1 0.16 rg BT /F2 20 Tf 1 0 0 1 52 774 Tm (Section 4: Experimental Results & Notes) Tj ET Q
+q 0.35 0.42 0.49 rg BT /F1 10.5 Tf 1 0 0 1 52 756 Tm (Continued from Page 1  |  Evaluation split across held-out student scans) Tj ET Q
+q 0.82 0.88 0.9 RG 1 w 52 742 m 543 742 l S Q
+q 0.07 0.12 0.18 rg BT /F2 12 Tf 1 0 0 1 52 712 Tm (4. Dataset Preparation & Augmentation) Tj ET Q
+q 0.2 0.26 0.32 rg BT /F1 10.5 Tf 1 0 0 1 52 690 Tm (We collected 18,400 labeled page patches drawn from public academic datasetss and) Tj ET Q
+q 0.2 0.26 0.32 rg BT /F1 10.5 Tf 1 0 0 1 52 673 Tm (anonymized course handouts photographed across four lighting presets.) Tj ET Q
+q 0.07 0.12 0.18 rg BT /F2 12 Tf 1 0 0 1 52 632 Tm (5. Final Model Evalution Summary) Tj ET Q
+q 0.2 0.26 0.32 rg BT /F1 10.5 Tf 1 0 0 1 52 610 Tm (After pruning 18% of low-sensitivity channels, the model preserved 99.1% of teacher accuracy) Tj ET Q
+q 0.2 0.26 0.32 rg BT /F1 10.5 Tf 1 0 0 1 52 593 Tm (while cutting peak RAM usage enough to run reliably inside campus kiosks.) Tj ET Q
+q 0.2 0.26 0.32 rg BT /F1 10.5 Tf 1 0 0 1 52 576 Tm (Cross-validation confirms stable recall across dense formulas and printed tables.) Tj ET Q
+q 0.95 0.97 1 rg 52 488 491 64 re f Q
+q 0.08 0.35 0.62 rg BT /F2 9.5 Tf 1 0 0 1 66 532 Tm (KEY TAKEAWAY) Tj ET Q
+q 0.15 0.2 0.26 rg BT /F1 10.5 Tf 1 0 0 1 66 513 Tm (Quantized MobileNetV3 provides the best balance of speed, memory footprint, and print) Tj ET Q
+q 0.15 0.2 0.26 rg BT /F1 10.5 Tf 1 0 0 1 66 498 Tm (quality inspection accuracy for real-time student document workflows.) Tj ET Q
+q 0.07 0.12 0.18 rg BT /F2 12 Tf 1 0 0 1 52 448 Tm (6. Next Steps Before Final Submission) Tj ET Q
+q 0.2 0.26 0.32 rg BT /F1 10.5 Tf 1 0 0 1 64 426 Tm (- Expand validation set with glossy poster and multi-column PDF layouts.) Tj ET Q
+q 0.2 0.26 0.32 rg BT /F1 10.5 Tf 1 0 0 1 64 409 Tm (- Proofread headings and section copy before printing spiral-bound viva copies.) Tj ET Q
+q 0.2 0.26 0.32 rg BT /F1 10.5 Tf 1 0 0 1 64 392 Tm (- Archive ONNX weights with reproducible checksum manifest.) Tj ET Q
+q 0.84 0.88 0.91 RG 0.6 w 52 58 m 543 58 l S Q
+q 0.45 0.51 0.57 rg BT /F1 8.5 Tf 1 0 0 1 52 42 Tm (ML_Project_Report.pdf     CS412 Draft for Print Review) Tj ET Q
+q 0.45 0.51 0.57 rg BT /F1 8.5 Tf 1 0 0 1 502 42 Tm (2 / 2) Tj ET Q
+endstream
+endobj
+9 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 8 0 R >>
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000127 00000 n 
+0000000197 00000 n 
+0000000272 00000 n 
+0000000383 00000 n 
+0000003876 00000 n 
+0000004012 00000 n 
+0000006595 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R /Info 5 0 R >>
+startxref
+6731
+%%EOF

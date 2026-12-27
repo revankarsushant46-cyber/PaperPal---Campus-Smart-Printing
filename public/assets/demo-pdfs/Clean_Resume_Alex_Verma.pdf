@@ -1,0 +1,74 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [7 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+5 0 obj
+<< /Title (Alex Verma Resume) /Author (PaperPal Campus Demo) /Creator (PaperPal PDF Fixture) >>
+endobj
+6 0 obj
+<< /Length 3417 >>
+stream
+q 0.05 0.58 0.53 rg 0 834 595 8 re f Q
+q 0.05 0.52 0.49 rg BT /F2 8.5 Tf 1 0 0 1 52 804 Tm (SOFTWARE ENGINEERING CANDIDATE) Tj ET Q
+q 0.42 0.49 0.56 rg BT /F1 8.5 Tf 1 0 0 1 488 804 Tm (PAGE 1 OF 1) Tj ET Q
+q 0.06 0.1 0.16 rg BT /F2 20 Tf 1 0 0 1 52 774 Tm (Alex Verma) Tj ET Q
+q 0.35 0.42 0.49 rg BT /F1 10.5 Tf 1 0 0 1 52 756 Tm (alex.verma@campus.edu   |   +91 98210 00142   |   B.Tech Computer Science, 2026) Tj ET Q
+q 0.82 0.88 0.9 RG 1 w 52 742 m 543 742 l S Q
+q 0.05 0.48 0.44 rg BT /F2 11.5 Tf 1 0 0 1 52 712 Tm (SUMMARY) Tj ET Q
+q 0.16 0.21 0.27 rg BT /F1 10.2 Tf 1 0 0 1 52 692 Tm (Final-year computer science student focused on full-stack TypeScript web applications,) Tj ET Q
+q 0.16 0.21 0.27 rg BT /F1 10.2 Tf 1 0 0 1 52 676 Tm (reliable distributed backends, and clean human-centered design systems.) Tj ET Q
+q 0.85 0.89 0.91 RG 0.7 w 52 656 m 543 656 l S Q
+q 0.05 0.48 0.44 rg BT /F2 11.5 Tf 1 0 0 1 52 634 Tm (EXPERIENCE) Tj ET Q
+q 0.08 0.12 0.18 rg BT /F2 10.5 Tf 1 0 0 1 52 612 Tm (Software Engineering Intern     CloudGrid Systems) Tj ET Q
+q 0.4 0.47 0.54 rg BT /F1 9.5 Tf 1 0 0 1 444 612 Tm (May - Aug 2025) Tj ET Q
+q 0.2 0.26 0.32 rg BT /F1 10 Tf 1 0 0 1 64 594 Tm (- Reduced dashboard API latency by 38% using targeted Redis caching and batched queries.) Tj ET Q
+q 0.2 0.26 0.32 rg BT /F1 10 Tf 1 0 0 1 64 578 Tm (- Built accessible React analytics views covered by automated Playwright visual checks.) Tj ET Q
+q 0.08 0.12 0.18 rg BT /F2 10.5 Tf 1 0 0 1 52 546 Tm (Teaching Assistant     CS204 Data Structures) Tj ET Q
+q 0.4 0.47 0.54 rg BT /F1 9.5 Tf 1 0 0 1 444 546 Tm (Jan - May 2025) Tj ET Q
+q 0.2 0.26 0.32 rg BT /F1 10 Tf 1 0 0 1 64 528 Tm (- Mentored 120 undergraduates during weekly laboratory sessions and code reviews.) Tj ET Q
+q 0.2 0.26 0.32 rg BT /F1 10 Tf 1 0 0 1 64 512 Tm (- Authored clear grading rubrics and automated test suites in Node.js.) Tj ET Q
+q 0.85 0.89 0.91 RG 0.7 w 52 492 m 543 492 l S Q
+q 0.05 0.48 0.44 rg BT /F2 11.5 Tf 1 0 0 1 52 470 Tm (SELECTED PROJECTS) Tj ET Q
+q 0.08 0.12 0.18 rg BT /F2 10.5 Tf 1 0 0 1 52 448 Tm (PaperPal     Campus Print Queue & Pre-Flight Platform) Tj ET Q
+q 0.2 0.26 0.32 rg BT /F1 10 Tf 1 0 0 1 64 430 Tm (- Designed dynamic print specification matching across 15 verified campus print hubs.) Tj ET Q
+q 0.2 0.26 0.32 rg BT /F1 10 Tf 1 0 0 1 64 414 Tm (- Implemented real-time pickup rack tracking, bulk photocopy pricing, and PDF review.) Tj ET Q
+q 0.08 0.12 0.18 rg BT /F2 10.5 Tf 1 0 0 1 52 384 Tm (Campus Transit Live     Real-Time Shuttle Tracker) Tj ET Q
+q 0.2 0.26 0.32 rg BT /F1 10 Tf 1 0 0 1 64 366 Tm (- Streamed live GPS coordinates for six electric shuttles serving 4,500 daily riders.) Tj ET Q
+q 0.85 0.89 0.91 RG 0.7 w 52 344 m 543 344 l S Q
+q 0.05 0.48 0.44 rg BT /F2 11.5 Tf 1 0 0 1 52 322 Tm (EDUCATION & SKILLS) Tj ET Q
+q 0.08 0.12 0.18 rg BT /F2 10.2 Tf 1 0 0 1 52 300 Tm (B.Tech in Computer Science & Engineering  \(CGPA 8.9 / 10\)) Tj ET Q
+q 0.2 0.26 0.32 rg BT /F1 10 Tf 1 0 0 1 52 282 Tm (Languages: TypeScript, JavaScript, Python, SQL, C++) Tj ET Q
+q 0.2 0.26 0.32 rg BT /F1 10 Tf 1 0 0 1 52 266 Tm (Tools: React, Vite, Express, Node.js, PostgreSQL, Docker, Playwright) Tj ET Q
+q 0.84 0.88 0.91 RG 0.6 w 52 58 m 543 58 l S Q
+q 0.45 0.51 0.57 rg BT /F1 8.5 Tf 1 0 0 1 52 42 Tm (Clean_Resume_Alex_Verma.pdf     Verified Clean Print Copy) Tj ET Q
+q 0.45 0.51 0.57 rg BT /F1 8.5 Tf 1 0 0 1 502 42 Tm (1 / 1) Tj ET Q
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >>
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000121 00000 n 
+0000000191 00000 n 
+0000000266 00000 n 
+0000000377 00000 n 
+0000003846 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R /Info 5 0 R >>
+startxref
+3982
+%%EOF

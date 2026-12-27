@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test src/utils/documentPreviewModel.test.ts tests/pricing.test.mjs tests/preflight.test.mjs tests/printOptions.test.mjs"
+    "test": "node --experimental-strip-types --test src/utils/documentPreviewModel.test.ts tests/pricing.test.mjs tests/preflight.test.mjs tests/printOptions.test.mjs tests/trendingPresets.test.mjs"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
@@ -23,6 +23,7 @@
     "firebase": "^13.5.1",
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "vite": "^8.3.0"

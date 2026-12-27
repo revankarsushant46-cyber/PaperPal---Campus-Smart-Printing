@@ -1,4 +1,5 @@
 import { Shop } from '../types';
+import { DEMO_PDF_CATALOG } from '../utils/demoPdfCatalog';
 import campusXeroxImg from '../assets/images/shop_campus_xerox_1790502365343.jpg';
 import techPrintImg from '../assets/images/shop_tech_print_1790502377972.jpg';
 import greenLeafImg from '../assets/images/shop_green_leaf_1790502391379.jpg';
@@ -441,32 +442,4 @@ export const INITIAL_SHOPS: Shop[] = [
   }
 ];
 
-export const SAMPLE_DOCUMENTS = [
-  {
-    id: 'sample-1',
-    name: 'Machine_Learning_Project_Report_v2.pdf',
-    size: '2.4 MB',
-    fileType: 'application/pdf',
-    pageCount: 14,
-    hasTypoIssue: true,
-    hasMarginIssue: false,
-  },
-  {
-    id: 'sample-2',
-    name: 'Resume_Alex_Verma_Final.pdf',
-    size: '420 KB',
-    fileType: 'application/pdf',
-    pageCount: 2,
-    hasTypoIssue: false,
-    hasMarginIssue: false,
-  },
-  {
-    id: 'sample-3',
-    name: 'Robotics_Lab_Manual_with_Margin_Issue.pdf',
-    size: '5.1 MB',
-    fileType: 'application/pdf',
-    pageCount: 8,
-    hasTypoIssue: false,
-    hasMarginIssue: true,
-  }
-];
+export const SAMPLE_DOCUMENTS = DEMO_PDF_CATALOG;

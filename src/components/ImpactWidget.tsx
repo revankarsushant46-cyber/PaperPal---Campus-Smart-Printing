@@ -1,98 +1,46 @@
-import React from 'react';
-import { Sparkles, ArrowRight } from 'lucide-react';
-import { PrintPreferences, PrintPreset } from '../types';
+import React, { useMemo } from 'react';
+import { Sparkles, ArrowRight, TrendingUp } from 'lucide-react';
+import type { Order, PrintPreferences } from '../types';
+import {
+  getTopTrendingPresets,
+  ordersToTrendingRecords,
+  type TrendingPreset,
+} from '../utils/trendingPresets';
 import origamiLabManual from '../assets/images/origami_lab_manual_1798284664716.jpg';
 import origamiLectureNotes from '../assets/images/origami_lecture_notes_1798284666761.jpg';
 import origamiVivaReport from '../assets/images/origami_viva_report_1798284668421.jpg';
-import origamiCheatSheet from '../assets/images/origami_cheat_sheet_1798284666281.jpg';
+import origamiPrintPhoto from '../assets/images/origami_print_photo_1798363176194.jpg';
+import origamiPrintPoster from '../assets/images/origami_print_poster_1798363175200.jpg';
 
 interface ImpactWidgetProps {
   onApplyPresetAndFindShop: (presetPrefs: PrintPreferences) => void;
+  recentOrders?: Order[];
   pagesSaved?: number;
   rupeesSaved?: number;
 }
 
-export const STUDENT_PRINT_PRESETS: PrintPreset[] = [
-  {
-    id: 'preset-lab-manual',
-    title: 'Lab Manual & Assignment',
-    badge: 'Most Popular',
-    description: 'B&W · A4 · Spiral Binding · 1 Copy',
-    iconName: 'book',
-    savingsHint: 'Zero-wait rack ready in 4 mins',
-    preferences: {
-      printType: 'bw',
-      format: 'A4',
-      binding: 'spiral',
-      copies: 1,
-      pageCount: 18,
-      isBulkMode: false,
-      isSensitive: false,
-    },
-  },
-  {
-    id: 'preset-lecture-notes',
-    title: 'Lecture Slides & Notes',
-    badge: 'Max Savings',
-    description: 'B&W · A4 · Corner Staple · Bulk Mode (5+ copies)',
-    iconName: 'layers',
-    savingsHint: 'Subsidized ₹0.75/pg bulk discount',
-    preferences: {
-      printType: 'bw',
-      format: 'A4',
-      binding: 'staple',
-      copies: 5,
-      pageCount: 10,
-      isBulkMode: true,
-      isSensitive: false,
-    },
-  },
-  {
-    id: 'preset-viva-report',
-    title: 'Project Viva Final Report',
-    badge: 'High Quality',
-    description: 'Color Master · A4 · Spiral/Thermal · 2 Copies',
-    iconName: 'award',
-    savingsHint: 'AI pre-flight color & bleed verification',
-    preferences: {
-      printType: 'color',
-      format: 'A4',
-      binding: 'spiral',
-      copies: 2,
-      pageCount: 24,
-      isBulkMode: false,
-      isSensitive: true,
-    },
-  },
-  {
-    id: 'preset-cheat-sheet',
-    title: 'Quick Formula Cheat-Sheet',
-    badge: 'Express 2-Min',
-    description: 'Color Accent · A4 · No Binding · 2 Copies',
-    iconName: 'zap',
-    savingsHint: 'Instant express slot without queue',
-    preferences: {
-      printType: 'color',
-      format: 'A4',
-      binding: 'none',
-      copies: 2,
-      pageCount: 4,
-      isBulkMode: false,
-      isSensitive: false,
-    },
-  },
-];
-
-const PRESET_ORIGAMI_IMAGES: Record<string, string> = {
-  'preset-lab-manual': origamiLabManual,
-  'preset-lecture-notes': origamiLectureNotes,
-  'preset-viva-report': origamiVivaReport,
-  'preset-cheat-sheet': origamiCheatSheet,
+const IMAGE_BY_KEY: Record<TrendingPreset['imageKey'], string> = {
+  bw_spiral: origamiLabManual,
+  bulk_notes: origamiLectureNotes,
+  photo_gloss: origamiPrintPhoto,
+  poster_banner: origamiPrintPoster,
+  color_report: origamiVivaReport,
 };
 
 export const ImpactWidget: React.FC<ImpactWidgetProps> = ({
   onApplyPresetAndFindShop,
+  recentOrders = [],
 }) => {
+  const trendingPresets = useMemo(
+    () => getTopTrendingPresets(ordersToTrendingRecords(recentOrders), Date.now(), 4),
+    [recentOrders]
+  );
+
+  const totalWeeklyOrders = useMemo(
+    () => trendingPresets.reduce((sum, p) => sum + p.orderCount7d, 0),
+    [trendingPresets]
+  );
+
   return (
     <section className="rounded-lg border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0f1920] p-5 sm:p-6 shadow-[0_12px_36px_-22px_rgba(15,23,42,0.22)]">
       <div className="flex items-center justify-between gap-3 mb-5 pb-4 border-b border-slate-100 dark:border-slate-800/80">
@@ -105,18 +53,19 @@ export const ImpactWidget: React.FC<ImpactWidgetProps> = ({
               AI Recommendations
             </h2>
             <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-              One-tap print presets matched to student workflows
+              Top 4 ordered specs from the latest 7 days
             </p>
           </div>
         </div>
-        <span className="text-[11px] font-bold text-teal-700 dark:text-teal-400 shrink-0 hidden sm:inline">
-          4 presets
+        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-teal-700 dark:text-teal-400 shrink-0 tabular-nums">
+          <TrendingUp className="w-3.5 h-3.5" />
+          <span>{totalWeeklyOrders} / 7d</span>
         </span>
       </div>
 
       <div className="space-y-3">
-        {STUDENT_PRINT_PRESETS.map((preset) => {
-          const origamiSrc = PRESET_ORIGAMI_IMAGES[preset.id];
+        {trendingPresets.map((preset) => {
+          const origamiSrc = IMAGE_BY_KEY[preset.imageKey] || origamiLabManual;
           return (
             <div
               key={preset.id}
@@ -145,11 +94,15 @@ export const ImpactWidget: React.FC<ImpactWidgetProps> = ({
                 <img
                   src={origamiSrc}
                   alt=""
-                  className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500 ease-out opacity-95 dark:opacity-70"
+                  className={`w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out opacity-95 dark:opacity-75 ${
+                    preset.imageKey === 'photo_gloss' || preset.imageKey === 'poster_banner'
+                      ? 'object-[78%_center]'
+                      : 'object-center'
+                  }`}
                 />
               </div>
 
-              {/* Smooth readability veil blending origami cream tone into card surface */}
+              {/* Smooth readability veil blending origami tone into card surface */}
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-y-0 left-0 w-[58%] sm:w-[50%] max-w-[235px] bg-gradient-to-r from-transparent via-white/75 via-[54%] to-white dark:via-[#101c24]/60 dark:to-[#101c24]"
@@ -162,15 +115,17 @@ export const ImpactWidget: React.FC<ImpactWidgetProps> = ({
                     <h3 className="text-sm sm:text-[15px] font-bold text-slate-900 dark:text-white leading-snug group-hover:text-teal-700 dark:group-hover:text-teal-300 transition-colors">
                       {preset.title}
                     </h3>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-teal-700 dark:text-teal-400 whitespace-nowrap shrink-0 mt-0.5">
-                      {preset.badge}
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-teal-700 dark:text-teal-400 whitespace-nowrap shrink-0 mt-0.5 tabular-nums">
+                      {preset.orderCount7d} orders · 7d
                     </span>
                   </div>
                   <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-snug">
                     {preset.description}
                   </p>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                    {preset.savingsHint}
+                    {preset.badge} · {preset.preferences.copies}{' '}
+                    {preset.preferences.copies === 1 ? 'copy' : 'copies'}
+                    {preset.preferences.isBulkMode ? ' · Bulk Mode' : ''}
                   </p>
                 </div>
 
