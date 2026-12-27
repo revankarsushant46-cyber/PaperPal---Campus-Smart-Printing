@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { calculatePrintEstimate } from '../src/utils/pricing.ts';
-import { formatPreferenceSummary } from '../src/utils/printOptions.ts';
+import { formatPreferenceSummary, getAdditionalFeeLabel } from '../src/utils/printOptions.ts';
 
 const baseShop = {
   id: 'shop-1',
@@ -132,4 +132,70 @@ test('formatPreferenceSummary produces tailored labels for photo and poster orde
     posterFinishing: 'eyelets',
   });
   assert.equal(posterSummary, '10 × 4 ft Mega Banner · Canvas · Color · Eyelets');
+});
+
+test('getAdditionalFeeLabel returns finishing and lamination labels instead of No Binding fee', () => {
+  assert.equal(
+    getAdditionalFeeLabel({
+      printType: 'poster',
+      format: 'A3',
+      binding: 'none',
+      copies: 1,
+      pageCount: 1,
+      isBulkMode: false,
+      isSensitive: false,
+      posterFinishing: 'rolled',
+    }),
+    'Rolled Tube fee'
+  );
+  assert.equal(
+    getAdditionalFeeLabel({
+      printType: 'poster',
+      format: 'A3',
+      binding: 'none',
+      copies: 1,
+      pageCount: 1,
+      isBulkMode: false,
+      isSensitive: false,
+      posterFinishing: 'eyelets',
+    }),
+    'Brass Eyelets fee'
+  );
+  assert.equal(
+    getAdditionalFeeLabel({
+      printType: 'photo',
+      format: 'A4',
+      binding: 'none',
+      copies: 2,
+      pageCount: 1,
+      isBulkMode: false,
+      isSensitive: false,
+      photoFinish: 'gloss_lam',
+    }),
+    'Gloss Laminate fee'
+  );
+  assert.equal(
+    getAdditionalFeeLabel({
+      printType: 'bw',
+      format: 'A4',
+      binding: 'spiral',
+      copies: 1,
+      pageCount: 10,
+      isBulkMode: false,
+      isSensitive: false,
+    }),
+    'Spiral binding fee'
+  );
+  assert.equal(
+    getAdditionalFeeLabel({
+      printType: 'bw',
+      format: 'A4',
+      binding: 'staple',
+      copies: 1,
+      pageCount: 10,
+      isBulkMode: false,
+      isSensitive: false,
+    }),
+    'Corner staple fee'
+  );
 });

@@ -19,7 +19,7 @@ import { PreferencesModal } from './components/PreferencesModal';
 import { SavedPreferencesModal } from './components/SavedPreferencesModal';
 import { OrderStatusDock } from './components/OrderStatusDock';
 import { SavedPreferenceToast } from './components/SavedPreferenceToast';
-import { UploadPreFlightView } from './components/UploadPreFlightView';
+import { UploadPreFlightView, type UploadReviewSession } from './components/UploadPreFlightView';
 import { DeliverySelectView } from './components/DeliverySelectView';
 import { PrintPreviewView } from './components/PrintPreviewView';
 import { PaymentView } from './components/PaymentView';
@@ -335,6 +335,8 @@ export default function App() {
     croppedBorders: false,
     excludedPages: [],
   });
+  const [uploadSession, setUploadSession] = useState<UploadReviewSession | null>(null);
+  const uploadBackHandlerRef = useRef<(() => boolean) | null>(null);
 
   // Delivery method choice
   const [deliveryMethod, setDeliveryMethod] = useState<'pickup' | 'quick_commerce'>('pickup');
@@ -565,6 +567,7 @@ export default function App() {
     setActiveOrder(order);
     setRecentOrders((prev) => [order, ...prev.filter((o) => o.id !== order.id)]);
     setPostPayStepOverride('choose_fulfillment');
+    setUploadSession(null);
     if (authUser) {
       createOrderInFirestore(authUser.uid, order, authUser.uid).catch((e) =>
         console.warn('Firestore order create warning:', e)
@@ -763,10 +766,13 @@ export default function App() {
         onBack={() => {
           if (activeScreen === 'search_results') setActiveScreen('home');
           else if (activeScreen === 'shop_details') setActiveScreen('search_results');
-          else if (activeScreen === 'upload') setActiveScreen('shop_details');
-          else if (activeScreen === 'delivery') setActiveScreen('upload');
-          else if (activeScreen === 'print_preview') setActiveScreen('delivery');
-          else if (activeScreen === 'payment') setActiveScreen('print_preview');
+          else if (activeScreen === 'upload') {
+            if (!uploadBackHandlerRef.current?.()) {
+              setActiveScreen('shop_details');
+            }
+          }
+          else if (activeScreen === 'payment') setActiveScreen('upload');
+          else if (activeScreen === 'delivery' || activeScreen === 'print_preview') setActiveScreen('upload');
           else if (activeScreen === 'order_tracking') setActiveScreen('home');
         }}
         userName={userProfile.name}
@@ -975,9 +981,13 @@ export default function App() {
               <UploadPreFlightView
                 shop={selectedShop}
                 preferences={preferences}
-                onProceedToPayment={(doc, updatedPrefs) => {
+                initialSession={uploadSession}
+                onSessionChange={setUploadSession}
+                backActionRef={uploadBackHandlerRef}
+                onProceedToPayment={(doc, updatedPrefs, session) => {
                   setActiveDoc(doc);
                   setPreferences(updatedPrefs);
+                  setUploadSession(session);
                   setActiveScreen('payment');
                   window.scrollTo({ top: 0, behavior: 'auto' });
                 }}

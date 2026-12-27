@@ -36,6 +36,7 @@ import {
   getPosterMaterialOption,
   getPosterColorModeOption,
   getPosterFinishingOption,
+  getAdditionalFeeLabel,
 } from '../utils/printOptions';
 
 interface ShopDetailsViewProps {
@@ -581,7 +582,7 @@ export const ShopDetailsView: React.FC<ShopDetailsViewProps> = ({
 
                 {estimate.bindingFee > 0 && (
                   <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
-                    <span>{BINDING_LABELS[preferences.binding]} fee</span>
+                    <span>{getAdditionalFeeLabel(preferences)}</span>
                     <span className="font-semibold text-slate-900 dark:text-white">
                       +{formatRupees(estimate.bindingFee)}
                     </span>

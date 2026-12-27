@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import type { Shop, PrintPreferences, UploadedDoc, PreFlightReport, PreFlightIssue } from '../types';
 import { runPreflightScan } from '../services/preflightService';
@@ -9,7 +9,7 @@ import {
 } from '../utils/demoPdfCatalog';
 import { formatPreferenceSummary } from '../utils/printOptions';
 import { buildPreviewPage } from '../utils/documentPreviewModel';
-import { RealPdfCanvas, type PdfWordHighlight } from './RealPdfCanvas';
+import { RealPdfCanvas, type PdfWordHighlight, type FocusedPdfRect } from './RealPdfCanvas';
 import {
   UploadCloud,
   FileText,
@@ -21,7 +21,6 @@ import {
   EyeOff,
   RotateCcw,
   CheckCircle2,
-  AlertTriangle,
   ChevronLeft,
   ChevronRight,
   RefreshCw,
@@ -31,20 +30,33 @@ import {
   ZoomOut,
   Maximize2,
   LocateFixed,
-  SpellCheck,
-  ExternalLink,
-  Download,
   Flag,
 } from 'lucide-react';
+
+export type UploadStage = 'empty' | 'prompt' | 'scanning' | 'review';
+
+export interface UploadReviewSession {
+  doc: UploadedDoc;
+  report: PreFlightReport | null;
+  stage: UploadStage;
+  activePage: number;
+  focusedIssueIdx: number | null;
+  blobUrl: string | null;
+  staticPdfUrl: string | null;
+  simulateFlag?: string;
+}
 
 interface UploadPreFlightViewProps {
   shop: Shop;
   preferences: PrintPreferences;
-  onProceedToPayment: (doc: UploadedDoc, prefs: PrintPreferences) => void;
+  onProceedToPayment: (doc: UploadedDoc, prefs: PrintPreferences, session: UploadReviewSession) => void;
   onBack: () => void;
+  initialSession?: UploadReviewSession | null;
+  onSessionChange?: (session: UploadReviewSession | null) => void;
+  backActionRef?: React.MutableRefObject<(() => boolean) | null>;
 }
 
-type Stage = 'empty' | 'prompt' | 'scanning' | 'review';
+type Stage = UploadStage;
 
 function renderHighlightedExcerpt(excerpt: string, targetWord: string) {
   if (!targetWord) return excerpt;
@@ -69,53 +81,134 @@ export const UploadPreFlightView: React.FC<UploadPreFlightViewProps> = ({
   preferences,
   onProceedToPayment,
   onBack,
+  initialSession,
+  onSessionChange,
+  backActionRef,
 }) => {
-  const [doc, setDoc] = useState<UploadedDoc | null>(null);
-  const [stage, setStage] = useState<Stage>('empty');
-  const [simulateFlag, setSimulateFlag] = useState<string | undefined>(undefined);
-  const [report, setReport] = useState<PreFlightReport | null>(null);
-  const [activePage, setActivePage] = useState(1);
-  const [focusedIssueIdx, setFocusedIssueIdx] = useState<number | null>(null);
+  const [doc, setDoc] = useState<UploadedDoc | null>(() => initialSession?.doc ?? null);
+  const [stage, setStage] = useState<Stage>(() =>
+    initialSession?.stage === 'review' ? 'review' : 'empty'
+  );
+  const [simulateFlag, setSimulateFlag] = useState<string | undefined>(
+    () => initialSession?.simulateFlag
+  );
+  const [report, setReport] = useState<PreFlightReport | null>(() => initialSession?.report ?? null);
+  const [activePage, setActivePage] = useState<number>(() => initialSession?.activePage ?? 1);
+  const [focusedIssueIdx, setFocusedIssueIdx] = useState<number | null>(
+    () => initialSession?.focusedIssueIdx ?? null
+  );
+  const [slideDir, setSlideDir] = useState<1 | -1>(1);
   const [isDragging, setIsDragging] = useState(false);
   const [zoom, setZoom] = useState<number>(100);
-  const [blobUrl, setBlobUrl] = useState<string | null>(null);
-  const [staticPdfUrl, setStaticPdfUrl] = useState<string | null>(null);
+  const [blobUrl, setBlobUrl] = useState<string | null>(() => initialSession?.blobUrl ?? null);
+  const [staticPdfUrl, setStaticPdfUrl] = useState<string | null>(
+    () => initialSession?.staticPdfUrl ?? null
+  );
 
   const previewScrollRef = useRef<HTMLDivElement | null>(null);
+  const [previewScrollNode, setPreviewScrollNode] = useState<HTMLDivElement | null>(null);
+  const setPreviewContainerRef = useCallback((node: HTMLDivElement | null) => {
+    previewScrollRef.current = node;
+    setPreviewScrollNode(node);
+  }, []);
   const highlightedElRef = useRef<HTMLElement | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (blobUrl) {
-        URL.revokeObjectURL(blobUrl);
-      }
-    };
-  }, [blobUrl]);
+  const lastScrolledFlagKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
   }, []);
 
-  // Scroll inside the preview stage container only when a non-PDF synthetic fallback highlight is focused
+  // Keep parent review session synced so returning Back from Payment restores the review screen directly
   useEffect(() => {
-    if (stage === 'review' && focusedIssueIdx !== null && highlightedElRef.current && previewScrollRef.current) {
+    if (!onSessionChange) return;
+    if (doc && stage === 'review') {
+      onSessionChange({
+        doc,
+        report,
+        stage,
+        activePage,
+        focusedIssueIdx,
+        blobUrl,
+        staticPdfUrl,
+        simulateFlag,
+      });
+    } else if (stage === 'empty') {
+      onSessionChange(null);
+    }
+  }, [doc, report, stage, activePage, focusedIssueIdx, blobUrl, staticPdfUrl, simulateFlag, onSessionChange]);
+
+  // Attach trackpad pinch-to-zoom & Ctrl/Meta+scroll wheel zoom reliably via mounted DOM node state
+  useEffect(() => {
+    if (!previewScrollNode) return;
+
+    const handleWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        setZoom((prev) => {
+          const delta = -e.deltaY * 0.55;
+          return Math.round(Math.max(60, Math.min(220, prev + delta)));
+        });
+      }
+    };
+
+    previewScrollNode.addEventListener('wheel', handleWheel, { passive: false });
+    return () => {
+      previewScrollNode.removeEventListener('wheel', handleWheel);
+    };
+  }, [previewScrollNode]);
+
+  // Scroll inside the preview stage container ONLY when a non-PDF synthetic fallback highlight changes (never on zoom)
+  useEffect(() => {
+    if (
+      stage === 'review' &&
+      focusedIssueIdx !== null &&
+      highlightedElRef.current &&
+      previewScrollRef.current
+    ) {
+      const flagKey = `fallback:${activePage}:${focusedIssueIdx}`;
+      if (lastScrolledFlagKeyRef.current === flagKey) return;
+      lastScrolledFlagKeyRef.current = flagKey;
+
       const timer = window.setTimeout(() => {
         const container = previewScrollRef.current;
         const target = highlightedElRef.current;
         if (!container || !target) return;
         const cRect = container.getBoundingClientRect();
         const tRect = target.getBoundingClientRect();
-        const nextTop = container.scrollTop + (tRect.top - cRect.top) - cRect.height / 2 + tRect.height / 2;
-        const nextLeft = container.scrollLeft + (tRect.left - cRect.left) - cRect.width / 2 + tRect.width / 2;
+        const nextTop =
+          container.scrollTop + (tRect.top - cRect.top) - cRect.height / 2 + tRect.height / 2;
+        const nextLeft =
+          container.scrollLeft + (tRect.left - cRect.left) - cRect.width / 2 + tRect.width / 2;
         container.scrollTo({
           top: Math.max(0, nextTop),
           left: Math.max(0, nextLeft),
           behavior: 'smooth',
         });
-      }, 120);
+      }, 90);
       return () => window.clearTimeout(timer);
     }
-  }, [stage, activePage, focusedIssueIdx, zoom]);
+  }, [stage, activePage, focusedIssueIdx]);
+
+  // Internal-only scroll handler for real PDF canvas highlights — skips when only zoom changed!
+  const handleFocusedPdfRectChange = useCallback(
+    (rect: FocusedPdfRect | null) => {
+      if (!rect || !previewScrollRef.current || focusedIssueIdx === null) return;
+      const flagKey = `pdf:${activePage}:${focusedIssueIdx}:${rect.id}`;
+      if (lastScrolledFlagKeyRef.current === flagKey) return;
+      lastScrolledFlagKeyRef.current = flagKey;
+
+      const container = previewScrollRef.current;
+      // Add container padding offset (p-6 = 24px on desktop, p-4 = 16px on mobile)
+      const paddingTop = window.innerWidth >= 640 ? 24 : 16;
+      const nextTop = rect.top + paddingTop - container.clientHeight / 2 + rect.height / 2;
+      container.scrollTo({
+        top: Math.max(0, nextTop),
+        behavior: 'smooth',
+      });
+    },
+    [activePage, focusedIssueIdx]
+  );
 
   const activePreviewUrl = blobUrl || staticPdfUrl;
   const demoFlags = useMemo<DemoPdfSpellingFlag[] | null>(() => {
@@ -263,21 +356,49 @@ export const UploadPreFlightView: React.FC<UploadPreFlightViewProps> = ({
 
   const handleSkipToPayment = () => {
     if (!doc) return;
+    const updatedDoc = report ? { ...doc, preflight: report } : doc;
+    const session: UploadReviewSession = {
+      doc: updatedDoc,
+      report,
+      stage: stage === 'review' ? 'review' : 'empty',
+      activePage,
+      focusedIssueIdx,
+      blobUrl,
+      staticPdfUrl,
+      simulateFlag,
+    };
     onProceedToPayment(
-      report ? { ...doc, preflight: report } : doc,
+      updatedDoc,
       {
         ...preferences,
         pageCount: Math.max(1, doc.pageCount - (doc.excludedPages?.length || 0)),
-      }
+      },
+      session
     );
   };
 
-  const handleLocateIssue = (idx: number) => {
+  const handleLocateIssue = (idx: number, direction?: 1 | -1) => {
     if (!doc || !report) return;
     const issue = report.issues[idx];
     const targetPage = Math.min(doc.pageCount, issue?.pageNumber || 1);
+    if (direction) {
+      setSlideDir(direction);
+    } else if (focusedIssueIdx !== null) {
+      setSlideDir(idx >= focusedIssueIdx ? 1 : -1);
+    } else {
+      setSlideDir(1);
+    }
+    lastScrolledFlagKeyRef.current = null;
     setActivePage(targetPage);
     setFocusedIssueIdx(idx);
+  };
+
+  const handleStepFlag = (delta: 1 | -1) => {
+    if (!report || report.issues.length === 0) return;
+    const len = report.issues.length;
+    const current = focusedIssueIdx ?? 0;
+    const nextIdx = (current + delta + len) % len;
+    handleLocateIssue(nextIdx, delta);
   };
 
   const handleRotate = () => {
@@ -303,8 +424,9 @@ export const UploadPreFlightView: React.FC<UploadPreFlightViewProps> = ({
     });
   };
 
-  const handleResetDocument = () => {
+  const handleResetDocument = useCallback(() => {
     if (blobUrl) URL.revokeObjectURL(blobUrl);
+    lastScrolledFlagKeyRef.current = null;
     setBlobUrl(null);
     setStaticPdfUrl(null);
     setDoc(null);
@@ -312,6 +434,30 @@ export const UploadPreFlightView: React.FC<UploadPreFlightViewProps> = ({
     setFocusedIssueIdx(null);
     setZoom(100);
     setStage('empty');
+    onSessionChange?.(null);
+  }, [blobUrl, onSessionChange]);
+
+  // Register unified Back button handler so Header Back button steps: review -> empty -> shop_details
+  useEffect(() => {
+    if (!backActionRef) return;
+    backActionRef.current = () => {
+      if (stage !== 'empty') {
+        handleResetDocument();
+        return true;
+      }
+      return false;
+    };
+    return () => {
+      backActionRef.current = null;
+    };
+  }, [backActionRef, stage, handleResetDocument]);
+
+  const handleHeaderOrPageBack = () => {
+    if (stage !== 'empty') {
+      handleResetDocument();
+    } else {
+      onBack();
+    }
   };
 
   const isCurrentPageExcluded = Boolean(doc?.excludedPages?.includes(activePage));
@@ -341,15 +487,23 @@ export const UploadPreFlightView: React.FC<UploadPreFlightViewProps> = ({
     return map;
   }, [report]);
 
+  const effectiveFocusedIdx = useMemo(() => {
+    if (!report || report.issues.length === 0) return null;
+    if (focusedIssueIdx !== null && focusedIssueIdx >= 0 && focusedIssueIdx < report.issues.length) {
+      return focusedIssueIdx;
+    }
+    return 0;
+  }, [report, focusedIssueIdx]);
+
   const focusedDemoFlag: DemoPdfSpellingFlag | null = useMemo(() => {
-    if (!demoFlags || focusedIssueIdx === null) return null;
-    return demoFlags[focusedIssueIdx] || null;
-  }, [demoFlags, focusedIssueIdx]);
+    if (!demoFlags || effectiveFocusedIdx === null) return null;
+    return demoFlags[effectiveFocusedIdx] || null;
+  }, [demoFlags, effectiveFocusedIdx]);
 
   const focusedGenericIssue: PreFlightIssue | null = useMemo(() => {
-    if (demoFlags || !report || focusedIssueIdx === null) return null;
-    return report.issues[focusedIssueIdx] || null;
-  }, [demoFlags, report, focusedIssueIdx]);
+    if (demoFlags || !report || effectiveFocusedIdx === null) return null;
+    return report.issues[effectiveFocusedIdx] || null;
+  }, [demoFlags, report, effectiveFocusedIdx]);
 
   const totalFlags = report?.issues.length || 0;
   const isRealImage = Boolean(activePreviewUrl && doc?.fileType.startsWith('image/'));
@@ -405,11 +559,11 @@ export const UploadPreFlightView: React.FC<UploadPreFlightViewProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-3 w-full">
         <button
           type="button"
-          onClick={onBack}
+          onClick={handleHeaderOrPageBack}
           className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-white/95 dark:bg-[#0e1820] border border-slate-200 dark:border-slate-800 hover:border-teal-400 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Back to {shop.name}</span>
+          <span>{stage !== 'empty' ? 'Back to Upload' : `Back to ${shop.name}`}</span>
         </button>
 
         <div className="flex items-center gap-3">
@@ -614,28 +768,6 @@ export const UploadPreFlightView: React.FC<UploadPreFlightViewProps> = ({
                     </label>
                   </div>
 
-                  {isRealPdf && activePreviewUrl && (
-                    <div className="grid grid-cols-2 gap-2">
-                      <a
-                        href={activePreviewUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 hover:border-sky-500 text-[11px] font-semibold text-slate-700 dark:text-slate-200 flex items-center justify-center gap-1 transition-colors"
-                      >
-                        <ExternalLink className="w-3 h-3 text-sky-600 dark:text-sky-400" />
-                        <span>Open PDF</span>
-                      </a>
-                      <a
-                        href={activePreviewUrl}
-                        download={doc.name}
-                        className="px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 hover:border-teal-500 text-[11px] font-semibold text-slate-700 dark:text-slate-200 flex items-center justify-center gap-1 transition-colors"
-                      >
-                        <Download className="w-3 h-3 text-teal-600 dark:text-teal-400" />
-                        <span>Download</span>
-                      </a>
-                    </div>
-                  )}
-
                   <button
                     type="button"
                     onClick={handleResetDocument}
@@ -791,22 +923,25 @@ export const UploadPreFlightView: React.FC<UploadPreFlightViewProps> = ({
                     </div>
                   </div>
 
-                  {/* Zoom Controls */}
-                  <div className="flex items-center gap-1.5">
+                  {/* Zoom Controls (also supports trackpad pinch & Ctrl/Meta + scroll) */}
+                  <div className="flex items-center gap-1.5 select-none">
                     <button
                       type="button"
-                      onClick={() => setZoom((z) => Math.max(75, z - 15))}
+                      onClick={() => setZoom((z) => Math.max(60, z - 15))}
                       aria-label="Zoom out"
                       className="w-8 h-8 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0e1820] flex items-center justify-center text-slate-700 dark:text-slate-200 hover:border-teal-500 cursor-pointer"
                     >
                       <ZoomOut className="w-4 h-4" />
                     </button>
-                    <span className="min-w-[46px] text-center text-xs font-bold tabular-nums text-slate-700 dark:text-slate-200">
+                    <span
+                      data-testid="pdf-zoom-readout"
+                      className="min-w-[46px] text-center text-xs font-bold tabular-nums text-slate-700 dark:text-slate-200 select-none"
+                    >
                       {zoom}%
                     </span>
                     <button
                       type="button"
-                      onClick={() => setZoom((z) => Math.min(160, z + 15))}
+                      onClick={() => setZoom((z) => Math.min(220, z + 15))}
                       aria-label="Zoom in"
                       className="w-8 h-8 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0e1820] flex items-center justify-center text-slate-700 dark:text-slate-200 hover:border-teal-500 cursor-pointer"
                     >
@@ -873,258 +1008,189 @@ export const UploadPreFlightView: React.FC<UploadPreFlightViewProps> = ({
                   </div>
                 </div>
 
-                {/* Location Spotlight Banner (shows exact flagged word + location above the real PDF!) */}
-                <AnimatePresence mode="wait">
-                  {focusedDemoFlag && (
-                    <motion.div
-                      key={focusedDemoFlag.id}
-                      initial={{ opacity: 0, y: -6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -6 }}
-                      transition={{ duration: 0.18 }}
-                      className="px-4 sm:px-5 py-3.5 bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-800/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
-                    >
-                      <div className="space-y-1 min-w-0">
-                        <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
-                          <LocateFixed className="w-3.5 h-3.5 shrink-0" />
-                          <span>
-                            Page {focusedDemoFlag.pageNumber} · {focusedDemoFlag.section} · {focusedDemoFlag.lineLabel}
-                          </span>
-                        </div>
-                        <p className="text-xs sm:text-sm text-slate-900 dark:text-slate-100 leading-relaxed font-medium">
-                          “{renderHighlightedExcerpt(focusedDemoFlag.excerpt, focusedDemoFlag.misspelledWord)}”
-                        </p>
-                      </div>
-                      <span className="shrink-0 text-[11px] font-semibold text-amber-900/80 dark:text-amber-200/90 sm:max-w-[190px] sm:text-right leading-snug">
-                        Flagged only — update this word in your original file before printing.
-                      </span>
-                    </motion.div>
-                  )}
-                  {!focusedDemoFlag && focusedGenericIssue && focusedGenericIssue.type === 'typo' && (
-                    <motion.div
-                      key={focusedGenericIssue.id || focusedGenericIssue.title}
-                      initial={{ opacity: 0, y: -6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -6 }}
-                      className="px-4 sm:px-5 py-3 bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-800/70 flex items-center justify-between gap-3"
-                    >
-                      <div className="flex items-center gap-2 text-xs font-semibold text-amber-900 dark:text-amber-200 min-w-0">
-                        <LocateFixed className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">
-                          Page {focusedGenericIssue.pageNumber || 1} — {focusedGenericIssue.title}
-                        </span>
-                      </div>
-                      <span className="shrink-0 text-[11px] text-amber-800/80 dark:text-amber-300/85">
-                        Flagged only
-                      </span>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-
-                {/* Preview Stage */}
-                <div
-                  ref={previewScrollRef}
-                  className="relative w-full min-h-[480px] max-h-[68vh] overflow-auto bg-slate-100/95 dark:bg-[#060c11] p-4 sm:p-6 flex items-start justify-center"
-                >
-                  {isRealImage && activePreviewUrl ? (
-                    <motion.div
-                      animate={{
-                        rotate: doc.rotation,
-                        opacity: isCurrentPageExcluded ? 0.35 : 1,
-                      }}
-                      transition={{ type: 'spring', stiffness: 260, damping: 24 }}
-                      style={{ width: `${Math.round(5.4 * zoom)}px` }}
-                      className="max-w-none bg-white rounded-xs shadow-2xl border border-slate-200 overflow-hidden shrink-0"
-                    >
-                      <img
-                        src={activePreviewUrl}
-                        alt={doc.name}
-                        className="w-full h-auto block object-contain"
-                      />
-                    </motion.div>
-                  ) : isRealPdf && activePreviewUrl ? (
-                    <RealPdfCanvas
-                      pdfUrl={activePreviewUrl}
-                      pageNumber={activePage}
-                      zoom={zoom}
-                      rotation={doc.rotation}
-                      isExcluded={isCurrentPageExcluded}
-                      highlights={activePdfHighlights}
-                      onSelectHighlight={(hlId) => {
-                        if (!demoFlags) return;
-                        const found = demoFlags.findIndex((f) => f.id === hlId);
-                        if (found >= 0) handleLocateIssue(found);
-                      }}
-                      onPageCountDetected={(numPages) => {
-                        if (numPages > 0 && doc.pageCount !== numPages) {
-                          setDoc((prev) => (prev ? { ...prev, pageCount: numPages } : prev));
-                        }
-                      }}
-                    />
-                  ) : (
-                    /* Fallback preview only for non-PDF / DOCX files */
-                    <motion.div
-                      animate={{
-                        rotate: doc.rotation,
-                        opacity: isCurrentPageExcluded ? 0.35 : 1,
-                      }}
-                      transition={{ type: 'spring', stiffness: 260, damping: 24 }}
-                      style={{
-                        width: `${Math.round(5.8 * zoom)}px`,
-                        fontSize: `${Math.max(10, Math.round(0.14 * zoom))}px`,
-                      }}
-                      className="relative shrink-0 aspect-[210/297] rounded-xs bg-white text-slate-900 shadow-2xl border border-slate-200 p-[6.5%]"
-                    >
-                      <div className="w-full h-full border border-dashed border-slate-300/80 flex flex-col justify-between p-[5%]">
-                        {pageData && (
-                          <div className="space-y-4">
-                            <div className="flex items-center justify-between text-[0.68em] font-bold tracking-[0.14em] uppercase text-slate-400 pb-2 border-b border-slate-200">
-                              <span>{pageData.headerLeft}</span>
-                              <span>{pageData.headerRight}</span>
-                            </div>
-                            {pageData.sections
-                              .filter((s) => s.kind !== 'footer')
-                              .map((section) => (
-                                <p key={section.zone} className="text-[0.88em] leading-relaxed text-slate-700">
-                                  {renderSectionText(section.text, section.zone)}
-                                </p>
-                              ))}
-                          </div>
-                        )}
-                      </div>
-                    </motion.div>
-                  )}
-                </div>
-              </div>
-
-              {/* 2. BELOW PREVIEW: FLAG-ONLY SPELLING LIST (No auto-corrections / No Apply Fix) */}
-              <div className="rounded-lg border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0e1820] p-5 sm:p-6 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-md bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/70 flex items-center justify-center">
-                      <SpellCheck className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                    </div>
-                    <div>
-                      <h3 className="text-base font-extrabold text-slate-900 dark:text-white leading-tight">
-                        Flagged Spelling Mistakes
-                      </h3>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
-                        {totalFlags === 0
-                          ? 'No spelling issues detected in this PDF'
-                          : 'Click any flag to jump to its page and highlight its exact location. PaperPal never edits your file automatically.'}
-                      </p>
-                    </div>
-                  </div>
-                  {totalFlags > 0 && (
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300 tabular-nums">
-                      {totalFlags} {totalFlags === 1 ? 'Flag' : 'Flags'} · Read-Only
+                {/* Top Flag Spotlight Carousel OR Green Verified Notch */}
+                {totalFlags === 0 ? (
+                  <div
+                    data-testid="verified-clean-notch"
+                    className="px-4 sm:px-5 py-2.5 bg-emerald-50 dark:bg-emerald-950/45 border-b border-emerald-200/90 dark:border-emerald-800/70 flex items-center justify-center gap-2.5"
+                  >
+                    <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-emerald-600 dark:bg-emerald-500 text-white dark:text-emerald-950 text-xs font-extrabold tracking-tight shadow-xs">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>Verified for spelling checks</span>
                     </span>
-                  )}
-                </div>
-
-                {!report || report.issues.length === 0 ? (
-                  <div className="p-4 rounded-md bg-teal-50/70 dark:bg-teal-950/30 border border-teal-200/80 dark:border-teal-800/60 flex items-start gap-3">
-                    <CheckCircle2 className="w-5 h-5 text-teal-600 dark:text-teal-400 shrink-0 mt-0.5" />
-                    <div className="space-y-0.5 text-xs">
-                      <div className="text-sm font-bold text-slate-900 dark:text-white">
-                        Clean document — 0 spelling mistakes flagged
-                      </div>
-                      <p className="text-slate-600 dark:text-slate-300">
-                        All {doc.pageCount} {doc.pageCount === 1 ? 'page looks' : 'pages look'} clean and ready for printing.
-                      </p>
-                    </div>
-                  </div>
-                ) : demoFlags && demoFlags.length > 0 ? (
-                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
-                    {demoFlags.map((flag, idx) => {
-                      const isFocused = focusedIssueIdx === idx;
-                      return (
-                        <button
-                          key={flag.id}
-                          type="button"
-                          onClick={() => handleLocateIssue(idx)}
-                          className={`text-left p-4 rounded-md border transition-all cursor-pointer space-y-2.5 ${
-                            isFocused
-                              ? 'bg-amber-50/90 dark:bg-amber-950/30 border-amber-400 dark:border-amber-500 ring-1 ring-amber-400/40'
-                              : 'bg-slate-50/70 dark:bg-[#091218] border-slate-200 dark:border-slate-800 hover:border-amber-400/80'
-                          }`}
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                              <span className="text-[11px] font-extrabold uppercase tracking-wide text-teal-700 dark:text-teal-300 tabular-nums">
-                                Page {flag.pageNumber}
-                              </span>
-                              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                                · {flag.section} · {flag.lineLabel}
-                              </span>
-                            </div>
-
-                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300 shrink-0">
-                              <LocateFixed className="w-3 h-3" />
-                              <span>{isFocused ? 'Spotlighted' : 'Show location'}</span>
-                            </span>
-                          </div>
-
-                          <div className="flex items-center gap-2">
-                            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                              Flagged word:
-                            </span>
-                            <mark className="px-1.5 py-0.5 rounded-xs bg-amber-200/90 dark:bg-amber-400/25 text-rose-800 dark:text-amber-200 font-mono text-xs font-extrabold underline decoration-wavy decoration-rose-500 underline-offset-2">
-                              {flag.misspelledWord}
-                            </mark>
-                          </div>
-
-                          <div className="p-2.5 rounded-xs bg-white/95 dark:bg-[#0d1820] border border-slate-200/80 dark:border-slate-700/80 text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
-                            “{renderHighlightedExcerpt(flag.excerpt, flag.misspelledWord)}”
-                          </div>
-
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                            {flag.note}
-                          </p>
-                        </button>
-                      );
-                    })}
+                    <span className="text-xs font-semibold text-emerald-800 dark:text-emerald-300 hidden sm:inline">
+                      0 issues flagged across {doc.pageCount} {doc.pageCount === 1 ? 'page' : 'pages'}
+                    </span>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
-                    {report.issues.map((issue: PreFlightIssue, idx) => {
-                      const isFocused = focusedIssueIdx === idx;
-                      const pg = issue.pageNumber || 1;
-                      return (
-                        <button
-                          key={issue.id || idx}
-                          type="button"
-                          onClick={() => handleLocateIssue(idx)}
-                          className={`text-left p-4 rounded-md border transition-all cursor-pointer space-y-2 ${
-                            isFocused
-                              ? 'bg-amber-50/90 dark:bg-amber-950/30 border-amber-400 dark:border-amber-500 ring-1 ring-amber-400/40'
-                              : 'bg-slate-50/70 dark:bg-[#091218] border-slate-200 dark:border-slate-800 hover:border-amber-400/80'
-                          }`}
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="flex items-center gap-2">
-                              <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                              <span className="text-[11px] font-extrabold uppercase tracking-wide text-teal-700 dark:text-teal-300 tabular-nums">
-                                Page {pg}
+                  <div
+                    data-testid="top-flag-spotlight"
+                    className="relative overflow-hidden px-4 sm:px-5 py-3.5 bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-800/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0 flex-1 overflow-hidden">
+                      <AnimatePresence mode="wait" initial={false}>
+                        {focusedDemoFlag ? (
+                          <motion.div
+                            key={focusedDemoFlag.id}
+                            initial={{ opacity: 0, x: slideDir * 36 }}
+                            animate={{ opacity: 1, x: 0 }}
+                            exit={{ opacity: 0, x: slideDir * -36 }}
+                            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                            className="space-y-1 min-w-0"
+                          >
+                            <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300 tabular-nums">
+                              <LocateFixed className="w-3.5 h-3.5 shrink-0" />
+                              <span className="text-amber-950 dark:text-amber-200">
+                                Flag {(effectiveFocusedIdx ?? 0) + 1} of {totalFlags}
+                              </span>
+                              <span className="opacity-50">·</span>
+                              <span>
+                                Page {focusedDemoFlag.pageNumber} · {focusedDemoFlag.section} · {focusedDemoFlag.lineLabel}
                               </span>
                             </div>
-                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
-                              <LocateFixed className="w-3 h-3" />
-                              <span>{isFocused ? 'Spotlighted' : 'Show location'}</span>
-                            </span>
-                          </div>
-                          <div className="text-sm font-bold text-slate-900 dark:text-white">
-                            {issue.title}
-                          </div>
-                          <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                            {issue.description}
-                          </p>
+                            <p className="text-xs sm:text-sm text-slate-900 dark:text-slate-100 leading-relaxed font-medium">
+                              “{renderHighlightedExcerpt(focusedDemoFlag.excerpt, focusedDemoFlag.misspelledWord)}”
+                            </p>
+                          </motion.div>
+                        ) : focusedGenericIssue ? (
+                          <motion.div
+                            key={focusedGenericIssue.id || focusedGenericIssue.title}
+                            initial={{ opacity: 0, x: slideDir * 36 }}
+                            animate={{ opacity: 1, x: 0 }}
+                            exit={{ opacity: 0, x: slideDir * -36 }}
+                            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                            className="space-y-1 min-w-0"
+                          >
+                            <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300 tabular-nums">
+                              <LocateFixed className="w-3.5 h-3.5 shrink-0" />
+                              <span className="text-amber-950 dark:text-amber-200">
+                                Flag {(effectiveFocusedIdx ?? 0) + 1} of {totalFlags}
+                              </span>
+                              <span className="opacity-50">·</span>
+                              <span>Page {focusedGenericIssue.pageNumber || 1}</span>
+                            </div>
+                            <p className="text-xs sm:text-sm text-slate-900 dark:text-slate-100 font-semibold truncate">
+                              {focusedGenericIssue.title}
+                            </p>
+                            {focusedGenericIssue.description && (
+                              <p className="text-xs text-slate-600 dark:text-slate-300 truncate">
+                                {focusedGenericIssue.description}
+                              </p>
+                            )}
+                          </motion.div>
+                        ) : null}
+                      </AnimatePresence>
+                    </div>
+
+                    <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                      <span className="hidden xl:inline-block text-[11px] font-semibold text-amber-900/80 dark:text-amber-200/85 text-right leading-snug whitespace-nowrap">
+                        Flagged only
+                        <span className="block font-medium opacity-85">Edit in original file</span>
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {totalFlags > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => handleStepFlag(-1)}
+                            aria-label="Previous flag"
+                            data-testid="prev-flag-btn"
+                            className="w-8 h-8 rounded-md border border-amber-300/90 dark:border-amber-700/80 bg-white/90 dark:bg-[#0e1820]/90 hover:border-amber-500 text-amber-800 dark:text-amber-200 flex items-center justify-center transition-colors cursor-pointer"
+                          >
+                            <ChevronLeft className="w-4 h-4" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleStepFlag(1)}
+                          aria-label="Next flag"
+                          data-testid="next-flag-btn"
+                          className="h-8 px-3 rounded-md bg-amber-500 hover:bg-amber-600 dark:bg-amber-400 dark:hover:bg-amber-300 text-slate-950 font-bold text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+                        >
+                          <span>{totalFlags > 1 ? 'Next flag' : 'Spotlight'}</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
                         </button>
-                      );
-                    })}
+                      </div>
+                    </div>
                   </div>
                 )}
+
+                {/* Preview Stage (pinch/Ctrl+scroll zoom; safe horizontal overflow without left-edge clipping) */}
+                <div
+                  ref={setPreviewContainerRef}
+                  className="relative w-full min-h-[500px] max-h-[72vh] overflow-auto bg-slate-100/95 dark:bg-[#060c11] p-4 sm:p-6"
+                >
+                  <div className="w-max min-w-full flex justify-center">
+                    {isRealImage && activePreviewUrl ? (
+                      <motion.div
+                        animate={{
+                          rotate: doc.rotation,
+                          opacity: isCurrentPageExcluded ? 0.35 : 1,
+                        }}
+                        transition={{ type: 'spring', stiffness: 260, damping: 24 }}
+                        style={{ width: `${Math.round(5.4 * zoom)}px` }}
+                        className="max-w-none bg-white rounded-xs shadow-2xl border border-slate-200 overflow-hidden shrink-0"
+                      >
+                        <img
+                          src={activePreviewUrl}
+                          alt={doc.name}
+                          className="w-full h-auto block object-contain"
+                        />
+                      </motion.div>
+                    ) : isRealPdf && activePreviewUrl ? (
+                      <RealPdfCanvas
+                        pdfUrl={activePreviewUrl}
+                        pageNumber={activePage}
+                        zoom={zoom}
+                        rotation={doc.rotation}
+                        isExcluded={isCurrentPageExcluded}
+                        highlights={activePdfHighlights}
+                        onSelectHighlight={(hlId) => {
+                          if (!demoFlags) return;
+                          const found = demoFlags.findIndex((f) => f.id === hlId);
+                          if (found >= 0) handleLocateIssue(found);
+                        }}
+                        onFocusedRectChange={handleFocusedPdfRectChange}
+                        onPageCountDetected={(numPages) => {
+                          if (numPages > 0 && doc.pageCount !== numPages) {
+                            setDoc((prev) => (prev ? { ...prev, pageCount: numPages } : prev));
+                          }
+                        }}
+                      />
+                    ) : (
+                      /* Fallback preview only for non-PDF / DOCX files */
+                      <motion.div
+                        animate={{
+                          rotate: doc.rotation,
+                          opacity: isCurrentPageExcluded ? 0.35 : 1,
+                        }}
+                        transition={{ type: 'spring', stiffness: 260, damping: 24 }}
+                        style={{
+                          width: `${Math.round(5.8 * zoom)}px`,
+                          fontSize: `${Math.max(10, Math.round(0.14 * zoom))}px`,
+                        }}
+                        className="relative shrink-0 aspect-[210/297] rounded-xs bg-white text-slate-900 shadow-2xl border border-slate-200 p-[6.5%]"
+                      >
+                        <div className="w-full h-full border border-dashed border-slate-300/80 flex flex-col justify-between p-[5%]">
+                          {pageData && (
+                            <div className="space-y-4">
+                              <div className="flex items-center justify-between text-[0.68em] font-bold tracking-[0.14em] uppercase text-slate-400 pb-2 border-b border-slate-200">
+                                <span>{pageData.headerLeft}</span>
+                                <span>{pageData.headerRight}</span>
+                              </div>
+                              {pageData.sections
+                                .filter((s) => s.kind !== 'footer')
+                                .map((section) => (
+                                  <p key={section.zone} className="text-[0.88em] leading-relaxed text-slate-700">
+                                    {renderSectionText(section.text, section.zone)}
+                                  </p>
+                                ))}
+                            </div>
+                          )}
+                        </div>
+                      </motion.div>
+                    )}
+                  </div>
+                </div>
               </div>
             </motion.section>
           )}

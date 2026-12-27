@@ -5,7 +5,7 @@ import { PostOrderRatingModal } from './PostOrderRatingModal';
 import { QuickCommerceLiveTrackingView } from './QuickCommerceLiveTrackingView';
 import { calculateLeaveTimeInfo } from '../utils/documentPreviewModel';
 import { calculatePrintEstimate } from '../utils/pricing';
-import { formatPreferenceSummary } from '../utils/printOptions';
+import { formatPreferenceSummary, getAdditionalFeeLabel } from '../utils/printOptions';
 import {
   ShieldCheck,
   QrCode,
@@ -958,7 +958,8 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
             </div>
           </div>
 
-          {/* Bulk Xerox Mode Row */}
+          {/* Bulk Xerox Mode Row (only for B&W / Color document prints) */}
+          {!isSpecialtyPrint && (
           <div className="p-5 sm:p-6 space-y-4">
             <div className="flex items-start justify-between gap-4">
               <div className="flex items-start gap-3">
@@ -1049,6 +1050,7 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
               )}
             </AnimatePresence>
           </div>
+          )}
 
           {/* Sensitive Document Privacy Row */}
           <div
@@ -1129,7 +1131,17 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                 {doc.name}
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
-                {shop.name} · {doc.pageCount} pgs × {effectiveCopies} {effectiveCopies === 1 ? 'copy' : 'copies'}
+                {isSpecialtyPrint
+                  ? `${shop.name} · ${effectiveCopies} ${
+                      preferences.printType === 'poster'
+                        ? effectiveCopies === 1
+                          ? 'piece'
+                          : 'pieces'
+                        : effectiveCopies === 1
+                        ? 'print'
+                        : 'prints'
+                    }`
+                  : `${shop.name} · ${doc.pageCount} pgs × ${effectiveCopies} ${effectiveCopies === 1 ? 'copy' : 'copies'}`}
               </p>
             </div>
 
@@ -1148,7 +1160,7 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
               )}
               {bindingFee > 0 && (
                 <div className="flex items-center justify-between">
-                  <span>Binding ({preferences.binding})</span>
+                  <span>{getAdditionalFeeLabel(preferences)}</span>
                   <span className="font-semibold text-slate-900 dark:text-white">
                     +₹{bindingFee.toFixed(2)}
                   </span>

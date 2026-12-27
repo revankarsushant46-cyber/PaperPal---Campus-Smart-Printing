@@ -148,3 +148,17 @@ export function formatPreferenceSummary(preferences: PrintPreferences): string {
       : 'Corner Staple';
   return `${preferences.format} · ${preferences.printType.toUpperCase()} · ${bindingLabel}`;
 }
+
+export function getAdditionalFeeLabel(preferences: PrintPreferences): string {
+  if (preferences.printType === 'photo') {
+    const finish = getPhotoFinishOption(preferences.photoFinish);
+    return finish.id === 'none' ? 'Photo finishing' : `${finish.label} fee`;
+  }
+  if (preferences.printType === 'poster') {
+    const finishing = getPosterFinishingOption(preferences.posterFinishing);
+    return `${finishing.label} fee`;
+  }
+  if (preferences.binding === 'spiral') return 'Spiral binding fee';
+  if (preferences.binding === 'staple') return 'Corner staple fee';
+  return 'Finishing fee';
+}

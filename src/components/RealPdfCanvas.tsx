@@ -21,6 +21,14 @@ interface ComputedRect {
   height: number;
 }
 
+export interface FocusedPdfRect {
+  id: string;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
 interface RealPdfCanvasProps {
   pdfUrl: string;
   pageNumber: number;
@@ -30,6 +38,7 @@ interface RealPdfCanvasProps {
   highlights?: PdfWordHighlight[];
   onSelectHighlight?: (id: string) => void;
   onPageCountDetected?: (count: number) => void;
+  onFocusedRectChange?: (rect: FocusedPdfRect | null) => void;
 }
 
 export const RealPdfCanvas: React.FC<RealPdfCanvasProps> = ({
@@ -41,9 +50,9 @@ export const RealPdfCanvas: React.FC<RealPdfCanvasProps> = ({
   highlights = [],
   onSelectHighlight,
   onPageCountDetected,
+  onFocusedRectChange,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const focusedRectRef = useRef<HTMLButtonElement | null>(null);
   const [pdfDoc, setPdfDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -74,7 +83,7 @@ export const RealPdfCanvas: React.FC<RealPdfCanvasProps> = ({
       .catch((err) => {
         if (!cancelled) {
           console.error('Failed to load PDF:', err);
-          setError('Could not render PDF inline. Use Open PDF or Download to view.');
+          setError('Could not render PDF preview inline. Please re-upload a valid PDF file.');
           setLoading(false);
         }
       });
@@ -227,16 +236,21 @@ export const RealPdfCanvas: React.FC<RealPdfCanvasProps> = ({
     };
   }, [pdfDoc, pageNumber, zoom, rotation, highlights]);
 
-  // Smoothly scroll focused highlight into view inside the preview stage
+  // Notify parent of focused highlight coordinates so only the preview container scrolls on flag/page change (never on zoom)
   useEffect(() => {
-    if (focusedRectRef.current) {
-      focusedRectRef.current.scrollIntoView({
-        block: 'center',
-        inline: 'center',
-        behavior: 'smooth',
+    const focused = rects.find((r) => r.isFocused);
+    if (focused) {
+      onFocusedRectChange?.({
+        id: focused.id,
+        left: focused.left,
+        top: focused.top,
+        width: focused.width,
+        height: focused.height,
       });
+    } else {
+      onFocusedRectChange?.(null);
     }
-  }, [rects]);
+  }, [rects, onFocusedRectChange]);
 
   if (error) {
     return (
@@ -270,7 +284,6 @@ export const RealPdfCanvas: React.FC<RealPdfCanvasProps> = ({
       {rects.map((rect) => (
         <button
           key={rect.id}
-          ref={rect.isFocused ? focusedRectRef : undefined}
           type="button"
           onClick={() => onSelectHighlight?.(rect.id)}
           title={`Flagged spelling word: ${rect.word}`}
@@ -280,7 +293,7 @@ export const RealPdfCanvas: React.FC<RealPdfCanvasProps> = ({
             width: `${rect.width}px`,
             height: `${rect.height}px`,
           }}
-          className={`absolute z-10 rounded-[2px] cursor-pointer transition-all ${
+          className={`absolute z-10 rounded-[2px] cursor-pointer transition-colors ${
             rect.isFocused
               ? 'bg-amber-400/38 ring-2 ring-rose-500 shadow-[0_0_0_4px_rgba(245,158,11,0.28)]'
               : 'bg-amber-300/32 ring-1 ring-amber-500/85 hover:bg-amber-400/45'
