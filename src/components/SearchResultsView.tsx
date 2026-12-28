@@ -30,9 +30,6 @@ import {
   Palette,
   Image as ImageIcon,
   Sparkles,
-  Plus,
-  Minus,
-  Layers,
   Filter,
 } from 'lucide-react';
 
@@ -337,7 +334,7 @@ export const SearchResultsView: React.FC<SearchResultsViewProps> = ({
                     transition={{ duration: 0.18 }}
                     className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end"
                   >
-                    <div className="md:col-span-4 space-y-1">
+                    <div className="md:col-span-5 space-y-1">
                       <label className="block text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
                         Photo Size
                       </label>
@@ -349,7 +346,7 @@ export const SearchResultsView: React.FC<SearchResultsViewProps> = ({
                       />
                     </div>
 
-                    <div className="md:col-span-2 space-y-1">
+                    <div className="md:col-span-3 space-y-1">
                       <label className="block text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
                         Color Tone
                       </label>
@@ -410,49 +407,6 @@ export const SearchResultsView: React.FC<SearchResultsViewProps> = ({
                             </button>
                           );
                         })}
-                      </div>
-                    </div>
-
-                    <div className="md:col-span-2 space-y-1">
-                      <label className="block text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
-                        Prints
-                      </label>
-                      <div className="flex items-center justify-between h-[42px] gap-1 px-1 rounded-lg bg-slate-100/90 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
-                        <button
-                          type="button"
-                          aria-label="Decrease copies"
-                          onClick={() => {
-                            if (preferences.copies > 1) {
-                              updatePreferences({ copies: preferences.copies - 1 });
-                            }
-                          }}
-                          className="w-8 h-8 rounded-md bg-white dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700 flex items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
-                        >
-                          <Minus className="w-3.5 h-3.5" />
-                        </button>
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          pattern="[0-9]*"
-                          aria-label="Number of copies"
-                          value={preferences.copies}
-                          onChange={(e) => {
-                            const digits = e.target.value.replace(/[^0-9]/g, '');
-                            const parsed = parseInt(digits, 10);
-                            updatePreferences({
-                              copies: isNaN(parsed) ? 1 : Math.max(1, Math.min(999, parsed)),
-                            });
-                          }}
-                          className="w-10 text-center text-xs font-bold text-slate-900 dark:text-white bg-transparent focus:outline-hidden tabular-nums"
-                        />
-                        <button
-                          type="button"
-                          aria-label="Increase copies"
-                          onClick={() => updatePreferences({ copies: Math.min(999, preferences.copies + 1) })}
-                          className="w-8 h-8 rounded-md bg-white dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700 flex items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                        </button>
                       </div>
                     </div>
                   </motion.div>
@@ -552,49 +506,6 @@ export const SearchResultsView: React.FC<SearchResultsViewProps> = ({
                         })}
                       </div>
                     </div>
-
-                    <div className="md:col-span-12 flex items-center justify-end gap-2">
-                      <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                        Quantity
-                      </span>
-                      <div className="flex items-center h-9 gap-1 px-1 rounded-lg bg-slate-100/90 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
-                        <button
-                          type="button"
-                          aria-label="Decrease copies"
-                          onClick={() => {
-                            if (preferences.copies > 1) {
-                              updatePreferences({ copies: preferences.copies - 1 });
-                            }
-                          }}
-                          className="w-7 h-7 rounded-md bg-white dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700 flex items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
-                        >
-                          <Minus className="w-3.5 h-3.5" />
-                        </button>
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          pattern="[0-9]*"
-                          aria-label="Number of copies"
-                          value={preferences.copies}
-                          onChange={(e) => {
-                            const digits = e.target.value.replace(/[^0-9]/g, '');
-                            const parsed = parseInt(digits, 10);
-                            updatePreferences({
-                              copies: isNaN(parsed) ? 1 : Math.max(1, Math.min(999, parsed)),
-                            });
-                          }}
-                          className="w-10 text-center text-xs font-bold text-slate-900 dark:text-white bg-transparent focus:outline-hidden tabular-nums"
-                        />
-                        <button
-                          type="button"
-                          aria-label="Increase copies"
-                          onClick={() => updatePreferences({ copies: Math.min(999, preferences.copies + 1) })}
-                          className="w-7 h-7 rounded-md bg-white dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700 flex items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
                   </motion.div>
                 ) : (
                   <motion.div
@@ -661,61 +572,9 @@ export const SearchResultsView: React.FC<SearchResultsViewProps> = ({
                       })}
                     </div>
 
-                    {/* Copies Stepper (text input + +/- buttons, no native spinners) */}
-                    <div className="flex items-center gap-1 p-1 rounded-md bg-slate-100/90 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
-                      <button
-                        type="button"
-                        aria-label="Decrease copies"
-                        onClick={() => {
-                          if (preferences.copies > 1) {
-                            updatePreferences({ copies: preferences.copies - 1 });
-                          }
-                        }}
-                        className="w-7 h-7 rounded-sm flex items-center justify-center hover:bg-white dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
-                      >
-                        <Minus className="w-3.5 h-3.5" />
-                      </button>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        pattern="[0-9]*"
-                        aria-label="Number of copies"
-                        value={preferences.copies}
-                        onChange={(e) => {
-                          const digits = e.target.value.replace(/[^0-9]/g, '');
-                          const parsed = parseInt(digits, 10);
-                          updatePreferences({
-                            copies: isNaN(parsed) ? 1 : Math.max(1, Math.min(999, parsed)),
-                          });
-                        }}
-                        className="w-9 text-center text-xs font-bold text-slate-900 dark:text-white bg-transparent focus:outline-hidden tabular-nums"
-                      />
-                      <span className="pr-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                        {preferences.copies === 1 ? 'copy' : 'copies'}
-                      </span>
-                      <button
-                        type="button"
-                        aria-label="Increase copies"
-                        onClick={() => updatePreferences({ copies: Math.min(999, preferences.copies + 1) })}
-                        className="w-7 h-7 rounded-sm flex items-center justify-center hover:bg-white dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-
-                    {/* Bulk Mode Toggle (B&W / Color only) */}
-                    <button
-                      type="button"
-                      onClick={() => updatePreferences({ isBulkMode: !preferences.isBulkMode })}
-                      className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-md border text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
-                        preferences.isBulkMode
-                          ? 'bg-teal-600 dark:bg-teal-500 text-white dark:text-slate-950 border-teal-600 dark:border-teal-500'
-                          : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-teal-400'
-                      }`}
-                    >
-                      <Layers className="w-3.5 h-3.5" />
-                      <span>Bulk</span>
-                    </button>
+                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      Showing per-page rates · copies &amp; bulk mode selected after upload
+                    </span>
                   </motion.div>
                 )}
               </AnimatePresence>

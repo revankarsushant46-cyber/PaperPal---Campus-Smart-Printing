@@ -7,13 +7,23 @@ export type AppEnvironmentMode = 'dev' | 'production';
 
 export function resolveAppMode(
   explicitMode?: string,
-  isProdBuild?: boolean
+  isProdBuild?: boolean,
+  hostname?: string
 ): AppEnvironmentMode {
   const normalized = (explicitMode || '').trim().toLowerCase();
+  const host = (hostname || '').trim().toLowerCase();
+
   if (normalized === 'production' || normalized === 'prod') {
     return 'production';
   }
+  // Never expose dev demo shortcuts on shared preview (ais-pre-*) hosts
+  if (host.startsWith('ais-pre-')) {
+    return 'production';
+  }
   if (normalized === 'dev' || normalized === 'development') {
+    return 'dev';
+  }
+  if (host && (host.startsWith('ais-dev-') || host === 'localhost' || host === '127.0.0.1')) {
     return 'dev';
   }
   return isProdBuild ? 'production' : 'dev';
@@ -21,7 +31,8 @@ export function resolveAppMode(
 
 export const APP_MODE: AppEnvironmentMode = resolveAppMode(
   typeof import.meta !== 'undefined' ? (import.meta.env?.VITE_APP_MODE as string | undefined) : undefined,
-  typeof import.meta !== 'undefined' ? Boolean(import.meta.env?.PROD) : false
+  typeof import.meta !== 'undefined' ? Boolean(import.meta.env?.PROD) : false,
+  typeof window !== 'undefined' ? window.location.hostname : undefined
 );
 
 export const IS_PRODUCTION_MODE = APP_MODE === 'production';

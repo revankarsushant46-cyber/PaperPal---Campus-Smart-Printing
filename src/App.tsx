@@ -18,7 +18,7 @@ import {
   GeoCoords,
 } from './types';
 import { INITIAL_SHOPS } from './data/mockShops';
-import { IS_PRODUCTION_MODE } from './utils/envConfig';
+import { IS_PRODUCTION_MODE, IS_DEV_MODE } from './utils/envConfig';
 import demoPhotoCampus from './assets/images/demo_photo_campus_1798382007807.jpg';
 import demoPhotoArch from './assets/images/demo_photo_arch_1798382007288.jpg';
 import { Header } from './components/Header';
@@ -80,15 +80,28 @@ export default function App() {
     'home' | 'search_results' | 'shop_details' | 'upload' | 'delivery' | 'print_preview' | 'payment' | 'order_tracking'
   >('home');
 
-  // User Profile & Account State (Asks for Name & Contact Number)
-  const [userProfile, setUserProfile] = useState<UserProfile>({
-    name: 'Alex Verma',
-    phone: '+91 98765 43210',
-    email: 'alex.verma@campus.edu',
-    rollNumber: '2024CSB1042',
-    hostelRoom: 'Hostel Quad 4, Room 218',
-    hasRegisteredShop: false,
-  });
+  // User Profile & Account State (Empty in production until user signs in)
+  const [userProfile, setUserProfile] = useState<UserProfile>(
+    IS_PRODUCTION_MODE
+      ? {
+          name: '',
+          phone: '',
+          email: '',
+          rollNumber: '',
+          hostelRoom: '',
+          hasRegisteredShop: false,
+          onboardingComplete: false,
+        }
+      : {
+          name: 'Alex Verma',
+          phone: '+91 98765 43210',
+          email: 'alex.verma@campus.edu',
+          rollNumber: '2024CSB1042',
+          hostelRoom: 'Hostel Quad 4, Room 218',
+          hasRegisteredShop: false,
+          onboardingComplete: false,
+        }
+  );
 
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [showStudentSignIn, setShowStudentSignIn] = useState(false);
@@ -281,7 +294,7 @@ export default function App() {
     const newId = `preset-${Date.now()}`;
     const autoName =
       customName?.trim() ||
-      `${preferences.format} · ${preferences.printType.toUpperCase()} (${preferences.copies} ${preferences.copies === 1 ? 'copy' : 'copies'})`;
+      `${preferences.format} · ${preferences.printType.toUpperCase()}`;
     const newPreset: SavedPreference = {
       id: newId,
       name: autoName,
@@ -323,7 +336,7 @@ export default function App() {
   };
 
   const handleApplyPresetAndFindShop = (presetPrefs: PrintPreferences) => {
-    setPreferences(presetPrefs);
+    setPreferences({ ...presetPrefs, copies: 1, isBulkMode: false });
     setIsFilteredSearch(true);
     setSearchInitialFilter('all');
     setSearchTriggerKey((k) => k + 1);
@@ -456,9 +469,15 @@ export default function App() {
     }, 700);
   };
 
-  // Smooth role switcher with full-width loading animation (no popup modal)
+  // Smooth role switcher with full-width loading animation (always gates Student behind Sign-In)
   const handleRoleChange = (role: UserRole) => {
     if (role === currentRole && !showRegisterPage) return;
+    if (role === 'student' && !userProfile.onboardingComplete && !authUser) {
+      setShowRegisterPage(false);
+      setShowStudentSignIn(true);
+      window.scrollTo({ top: 0, behavior: 'auto' });
+      return;
+    }
     const needsRegister = role === 'shop_owner' && !userProfile.hasRegisteredShop;
     triggerRoleTransition(role, needsRegister);
   };
@@ -553,7 +572,7 @@ export default function App() {
 
   // Once shop-first preferences step is submitted
   const handleSaveShopPreferencesAndProceed = (updatedPrefs: PrintPreferences) => {
-    setPreferences(updatedPrefs);
+    setPreferences({ ...updatedPrefs, copies: 1, isBulkMode: false });
     setShopPreferencesModalOpen(false);
     if (pendingShopForPreferences) {
       setSelectedShop(pendingShopForPreferences);
@@ -760,7 +779,14 @@ export default function App() {
   if (showSplash) {
     return (
       <SplashScreen
-        onStart={() => setShowSplash(false)}
+        onStart={() => {
+          setShowSplash(false);
+          if (!userProfile.onboardingComplete && !authUser) {
+            setShowStudentSignIn(true);
+          } else {
+            triggerRoleTransition('student', false);
+          }
+        }}
         onSelectRole={(role) => {
           setShowSplash(false);
           if (role === 'student') {
@@ -785,6 +811,28 @@ export default function App() {
       <StudentSignInPage
         initialProfile={userProfile}
         isDarkMode={isDarkMode}
+        showDemoOption={IS_DEV_MODE}
+        onTryDemo={
+          IS_DEV_MODE
+            ? () => {
+                setUserProfile({
+                  name: 'Alex Verma',
+                  phone: '+91 98765 43210',
+                  email: 'alex.verma@campus.edu',
+                  rollNumber: '2024CSB1042',
+                  hostelRoom: 'Hostel Quad 4, Room 218',
+                  deliveryAddress: 'Hostel Quad 4, Room 218',
+                  emailVerified: true,
+                  phoneVerified: true,
+                  onboardingComplete: true,
+                  hasRegisteredShop: userProfile.hasRegisteredShop,
+                  registeredShopId: userProfile.registeredShopId,
+                });
+                setShowStudentSignIn(false);
+                triggerRoleTransition('student', false);
+              }
+            : undefined
+        }
         onGoogleSignIn={async () => {
           try {
             const cred = await signInWithGoogle();

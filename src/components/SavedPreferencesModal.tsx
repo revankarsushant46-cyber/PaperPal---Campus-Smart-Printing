@@ -73,7 +73,7 @@ export const SavedPreferencesModal: React.FC<SavedPreferencesModalProps> = ({
                   Save current configuration?
                 </span>
                 <span className="text-[11px] text-slate-500 dark:text-slate-400 block truncate mt-0.5 tabular-nums">
-                  {currentPreferences.format} · {currentPreferences.printType.toUpperCase()} · {currentPreferences.binding} binding · {currentPreferences.copies} {currentPreferences.copies === 1 ? 'copy' : 'copies'}
+                  {currentPreferences.format} · {currentPreferences.printType.toUpperCase()} · {currentPreferences.binding} binding
                 </span>
               </div>
               <button
@@ -149,16 +149,6 @@ export const SavedPreferencesModal: React.FC<SavedPreferencesModalProps> = ({
                       <span className="uppercase">{preset.preferences.printType}</span>
                       <span>·</span>
                       <span className="capitalize">{preset.preferences.binding} binding</span>
-                      <span>·</span>
-                      <span>
-                        {preset.preferences.copies} {preset.preferences.copies === 1 ? 'copy' : 'copies'}
-                      </span>
-                      {preset.preferences.isBulkMode && (
-                        <>
-                          <span>·</span>
-                          <span className="text-emerald-700 dark:text-emerald-400 font-medium">Bulk Mode</span>
-                        </>
-                      )}
                     </div>
                   </div>
 

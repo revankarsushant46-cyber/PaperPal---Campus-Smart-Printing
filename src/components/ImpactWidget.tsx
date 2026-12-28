@@ -123,9 +123,7 @@ export const ImpactWidget: React.FC<ImpactWidgetProps> = ({
                     {preset.description}
                   </p>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                    {preset.badge} · {preset.preferences.copies}{' '}
-                    {preset.preferences.copies === 1 ? 'copy' : 'copies'}
-                    {preset.preferences.isBulkMode ? ' · Bulk Mode' : ''}
+                    {preset.badge}
                   </p>
                 </div>
 

@@ -105,6 +105,10 @@ test('resolveAppMode & Google Maps redirect URL helpers behave accurately', () =
   assert.equal(resolveAppMode('dev', true), 'dev');
   assert.equal(resolveAppMode('', true), 'production');
   assert.equal(resolveAppMode('', false), 'dev');
+  assert.equal(resolveAppMode('dev', false, 'ais-pre-abc123.run.app'), 'production');
+  assert.equal(resolveAppMode('', true, 'ais-dev-abc123.run.app'), 'dev');
+  assert.equal(resolveAppMode('', false, 'paperpal.app'), 'dev');
+  assert.equal(resolveAppMode('', true, 'paperpal.app'), 'production');
 
   assert.equal(
     buildGoogleMapsSearchUrl('MG Road, Bengaluru'),

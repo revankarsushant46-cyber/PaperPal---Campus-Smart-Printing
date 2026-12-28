@@ -24,6 +24,8 @@ import origamiPrintShop from '../assets/images/origami_print_shop_1798286093124.
 interface StudentSignInPageProps {
   initialProfile?: Partial<UserProfile>;
   isDarkMode?: boolean;
+  showDemoOption?: boolean;
+  onTryDemo?: () => void;
   onGoogleSignIn: () => Promise<UserProfile | null>;
   onComplete: (profile: UserProfile) => void;
   onBackToLanding: () => void;
@@ -35,6 +37,8 @@ type StudentPhase = 1 | 2;
 export const StudentSignInPage: React.FC<StudentSignInPageProps> = ({
   initialProfile,
   isDarkMode = false,
+  showDemoOption = false,
+  onTryDemo,
   onGoogleSignIn,
   onComplete,
   onBackToLanding,
@@ -44,9 +48,19 @@ export const StudentSignInPage: React.FC<StudentSignInPageProps> = ({
   const [direction, setDirection] = useState<1 | -1>(1);
 
   // Phase 1: Account & OTP Verification
-  const [name, setName] = useState(initialProfile?.name && initialProfile.name !== 'Alex Verma' ? initialProfile.name : '');
-  const [email, setEmail] = useState(initialProfile?.email && initialProfile.email !== 'alex.verma@campus.edu' ? initialProfile.email : '');
-  const [phone, setPhone] = useState(initialProfile?.phone || '+91 ');
+  const [name, setName] = useState(
+    initialProfile?.name && initialProfile.name !== 'Alex Verma' ? initialProfile.name : ''
+  );
+  const [email, setEmail] = useState(
+    initialProfile?.email && initialProfile.email !== 'alex.verma@campus.edu'
+      ? initialProfile.email
+      : ''
+  );
+  const [phone, setPhone] = useState(
+    initialProfile?.phone && initialProfile.phone !== '+91 98765 43210'
+      ? initialProfile.phone
+      : '+91 '
+  );
   const [emailVerified, setEmailVerified] = useState(Boolean(initialProfile?.emailVerified));
   const [phoneVerified, setPhoneVerified] = useState(Boolean(initialProfile?.phoneVerified));
   const [emailToken, setEmailToken] = useState('');
@@ -177,15 +191,15 @@ export const StudentSignInPage: React.FC<StudentSignInPageProps> = ({
         };
 
   return (
-    <div className="min-h-screen w-full bg-[#f4f7f7] dark:bg-[#081016] text-slate-900 dark:text-slate-100 flex items-center justify-center p-4 sm:p-6 lg:p-10">
+    <div className="min-h-screen w-full bg-white dark:bg-[#0d171f] text-slate-900 dark:text-slate-100">
       <motion.div
-        initial={{ opacity: 0, y: 14 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.3, ease: 'easeOut' }}
-        className="w-full max-w-6xl rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0d171f] shadow-[0_24px_60px_-28px_rgba(15,23,42,0.35)] grid grid-cols-1 lg:grid-cols-12 min-h-[640px]"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.25, ease: 'easeOut' }}
+        className="w-full min-h-screen grid grid-cols-1 lg:grid-cols-12"
       >
-        {/* LEFT PARTITION: Cool Origami Student Artwork */}
-        <div className="lg:col-span-5 xl:col-span-6 relative overflow-hidden rounded-t-xl lg:rounded-tr-none lg:rounded-l-xl bg-[#0a1d24] flex flex-col justify-between p-6 sm:p-8 lg:p-10 min-h-[280px] lg:min-h-[640px]">
+        {/* LEFT PARTITION: Full-Bleed Origami Student Artwork */}
+        <div className="lg:col-span-5 xl:col-span-6 relative overflow-hidden bg-[#0a1d24] flex flex-col justify-between p-6 sm:p-10 lg:p-12 min-h-[280px] lg:min-h-screen">
           <AnimatePresence mode="wait">
             <motion.img
               key={`student-art-${phase}`}
@@ -273,8 +287,8 @@ export const StudentSignInPage: React.FC<StudentSignInPageProps> = ({
           </div>
         </div>
 
-        {/* RIGHT PARTITION: 2-Phase Sign-In & Location Setup */}
-        <div className="lg:col-span-7 xl:col-span-6 p-6 sm:p-8 lg:p-10 flex flex-col justify-between">
+        {/* RIGHT PARTITION: Full-Height 2-Phase Sign-In & Location Setup */}
+        <div className="lg:col-span-7 xl:col-span-6 p-6 sm:p-10 lg:p-14 flex flex-col justify-between bg-white dark:bg-[#0d171f]">
           {/* Stepper Header */}
           <div className="max-w-md w-full mx-auto flex items-center justify-between pb-5 mb-6 border-b border-slate-100 dark:border-slate-800">
             <div className="flex items-center gap-2.5">
@@ -348,20 +362,33 @@ export const StudentSignInPage: React.FC<StudentSignInPageProps> = ({
                     </p>
                   </div>
 
-                  {/* Google Auth Quick Option */}
-                  <button
-                    type="button"
-                    disabled={googleLoading}
-                    onClick={handleGoogleClick}
-                    className="w-full py-2.5 px-4 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#091218] hover:bg-slate-50 dark:hover:bg-slate-800 text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-50"
-                  >
-                    {googleLoading ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Sparkles className="w-4 h-4 text-teal-600 dark:text-cyan-400" />
+                  {/* Google Auth Quick Option (+ Dev-only Try Demo shortcut) */}
+                  <div className="space-y-2.5">
+                    <button
+                      type="button"
+                      disabled={googleLoading}
+                      onClick={handleGoogleClick}
+                      className="w-full py-2.5 px-4 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#091218] hover:bg-slate-50 dark:hover:bg-slate-800 text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-50"
+                    >
+                      {googleLoading ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Sparkles className="w-4 h-4 text-teal-600 dark:text-cyan-400" />
+                      )}
+                      <span>Continue with Google</span>
+                    </button>
+
+                    {showDemoOption && onTryDemo && (
+                      <button
+                        type="button"
+                        onClick={onTryDemo}
+                        className="w-full py-2 px-4 rounded-lg border border-dashed border-cyan-500/60 bg-cyan-50/70 dark:bg-cyan-950/35 hover:bg-cyan-100/80 dark:hover:bg-cyan-900/45 text-xs font-bold text-cyan-800 dark:text-cyan-300 flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                      >
+                        <GraduationCap className="w-4 h-4" />
+                        <span>Try Demo Student Account (Dev Only)</span>
+                      </button>
                     )}
-                    <span>Continue with Google</span>
-                  </button>
+                  </div>
 
                   <div className="flex items-center gap-3 text-[11px] text-slate-400 uppercase tracking-wider">
                     <div className="flex-1 h-px bg-slate-200 dark:bg-slate-800" />

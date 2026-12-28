@@ -29,6 +29,18 @@ export interface FocusedPdfRect {
   height: number;
 }
 
+export async function detectPdfPageCount(pdfUrl: string): Promise<number | null> {
+  try {
+    const task = pdfjsLib.getDocument({ url: pdfUrl });
+    const doc = await task.promise;
+    const count = doc.numPages;
+    await task.destroy().catch(() => {});
+    return count > 0 ? count : null;
+  } catch {
+    return null;
+  }
+}
+
 interface RealPdfCanvasProps {
   pdfUrl: string;
   pageNumber: number;

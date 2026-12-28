@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Shop, PrintPreferences, PrintType, PaperFormat, BindingType } from '../types';
-import { FileText, Palette, Image as ImageIcon, Sparkles, Minus, Plus, X, ArrowRight, Info } from 'lucide-react';
+import { FileText, Palette, Image as ImageIcon, Sparkles, X, ArrowRight, Info } from 'lucide-react';
 
 interface PreferencesModalProps {
   shop: Shop;
@@ -176,68 +176,25 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
             </div>
           </div>
 
-          {/* Copies & Binding in 2 columns */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            {/* Copies */}
-            <div className="p-3.5 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0b1318]">
-              <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">
-                Number of Copies
-              </label>
-              <div className="flex items-center justify-between bg-white dark:bg-[#101920] rounded-lg border border-slate-200 dark:border-slate-700 p-1">
-                <button
-                  type="button"
-                  onClick={() => setPrefs({ ...prefs, copies: Math.max(1, prefs.copies - 1) })}
-                  disabled={prefs.copies <= 1}
-                  className="w-8 h-8 rounded-md flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-                  title="Decrease copies"
-                >
-                  <Minus className="w-4 h-4" />
-                </button>
-                <div className="flex items-center justify-center gap-1.5">
-                  <input
-                    type="number"
-                    min="1"
-                    max="999"
-                    value={prefs.copies}
-                    onChange={(e) => {
-                      const val = parseInt(e.target.value, 10);
-                      setPrefs({ ...prefs, copies: isNaN(val) ? 1 : Math.max(1, Math.min(999, val)) });
-                    }}
-                    className="w-12 text-center text-sm font-bold text-slate-900 dark:text-white focus:outline-hidden bg-slate-50 dark:bg-[#0b1318] rounded-md py-1 border border-slate-200 dark:border-slate-700 tabular-nums"
-                    title="Type number of copies directly"
-                  />
-                  <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                    {prefs.copies === 1 ? 'copy' : 'copies'}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setPrefs({ ...prefs, copies: prefs.copies + 1 })}
-                  className="w-8 h-8 rounded-md flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer"
-                  title="Increase copies"
-                >
-                  <Plus className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            {/* Binding */}
-            <div className="p-3.5 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0b1318]">
-              <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">
-                Binding Option
-              </label>
-              <select
-                value={prefs.binding}
-                onChange={(e) => setPrefs({ ...prefs, binding: e.target.value as BindingType })}
-                className="w-full bg-white dark:bg-[#101920] text-slate-900 dark:text-slate-100 text-xs font-medium py-2.5 px-3 rounded-lg border border-slate-200 dark:border-slate-700 focus:outline-hidden focus:ring-2 focus:ring-teal-500/30"
-              >
-                {bindings.map((b) => (
-                  <option key={b.id} value={b.id} disabled={b.disabled}>
-                    {b.label} {b.disabled ? '(Unavailable)' : ''}
-                  </option>
-                ))}
-              </select>
-            </div>
+          {/* Binding Option */}
+          <div className="p-3.5 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0b1318]">
+            <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">
+              Binding Option
+            </label>
+            <select
+              value={prefs.binding}
+              onChange={(e) => setPrefs({ ...prefs, binding: e.target.value as BindingType })}
+              className="w-full bg-white dark:bg-[#101920] text-slate-900 dark:text-slate-100 text-xs font-medium py-2.5 px-3 rounded-lg border border-slate-200 dark:border-slate-700 focus:outline-hidden focus:ring-2 focus:ring-teal-500/30"
+            >
+              {bindings.map((b) => (
+                <option key={b.id} value={b.id} disabled={b.disabled}>
+                  {b.label} {b.disabled ? '(Unavailable)' : ''}
+                </option>
+              ))}
+            </select>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-2">
+              Copies, bulk xerox mode, and final total are selected after uploading your file.
+            </p>
           </div>
         </div>
 

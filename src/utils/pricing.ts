@@ -158,3 +158,30 @@ export function getShopDeliveryMinutes(shop: Shop): number {
 export function formatRupees(amount: number): string {
   return `₹${Math.round(amount).toLocaleString('en-IN')}`;
 }
+
+export function formatUnitRate(rate: number): string {
+  if (Number.isInteger(rate)) {
+    return `₹${rate.toLocaleString('en-IN')}`;
+  }
+  return `₹${rate.toFixed(2)}`;
+}
+
+export function getUnitRateUnit(printType?: PrintPreferences['printType']): string {
+  if (printType === 'photo') return 'photo';
+  if (printType === 'poster') return 'piece';
+  return 'page';
+}
+
+export function getPerCopyAddonFee(preferences?: PrintPreferences): number {
+  if (!preferences) return 0;
+  if (preferences.printType === 'photo') {
+    return getPhotoFinishOption(preferences.photoFinish).surchargePerCopy;
+  }
+  if (preferences.printType === 'poster') {
+    return getPosterFinishingOption(preferences.posterFinishing).surchargePerCopy;
+  }
+  if (preferences.binding === 'spiral') return 25;
+  if (preferences.binding === 'staple') return 2;
+  return 0;
+}
+

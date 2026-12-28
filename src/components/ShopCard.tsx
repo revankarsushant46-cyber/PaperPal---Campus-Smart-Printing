@@ -1,7 +1,12 @@
 import React from 'react';
 import { Shop, PrintPreferences } from '../types';
 import { Star, MapPin, Crown, ArrowUpRight } from 'lucide-react';
-import { calculatePrintEstimate, formatRupees } from '../utils/pricing';
+import {
+  calculatePrintEstimate,
+  formatUnitRate,
+  getUnitRateUnit,
+  getPerCopyAddonFee,
+} from '../utils/pricing';
 
 interface ShopCardProps {
   shop: Shop;
@@ -15,7 +20,12 @@ export const ShopCard: React.FC<ShopCardProps> = ({
   preferences,
   onSelect,
 }) => {
-  const estimate = calculatePrintEstimate(shop, preferences);
+  const unitEstimate = calculatePrintEstimate(
+    shop,
+    preferences ? { ...preferences, copies: 1, isBulkMode: false } : undefined
+  );
+  const unitLabel = getUnitRateUnit(preferences?.printType);
+  const addonFee = getPerCopyAddonFee(preferences);
   const ratingPercent = Math.min(100, Math.max(0, (shop.rating / 5) * 100));
   const ratingTier =
     shop.rating >= 4.8
@@ -95,14 +105,20 @@ export const ShopCard: React.FC<ShopCardProps> = ({
               ·
             </span>
 
-            <div className="inline-flex items-baseline gap-1.5">
+            <div className="inline-flex items-baseline gap-1">
               <span className="text-lg sm:text-xl font-extrabold text-teal-700 dark:text-teal-400 leading-none">
-                {formatRupees(estimate.totalPrice)}
+                {formatUnitRate(unitEstimate.unitRate)}
               </span>
-              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                total
+              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                /{unitLabel}
               </span>
             </div>
+
+            {addonFee > 0 && (
+              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                +₹{addonFee} finish
+              </span>
+            )}
           </div>
         </div>
 

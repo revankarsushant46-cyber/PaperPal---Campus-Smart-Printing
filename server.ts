@@ -124,6 +124,20 @@ let globalOrders: any[] = IS_STRICT_PROD ? [] : [
   },
 ];
 
+// Health check endpoint for uptime monitors and Cloud Run readiness
+app.get('/api/health', (_req: Request, res: Response) => {
+  res.json({
+    ok: true,
+    mode: IS_STRICT_PROD ? 'production' : 'dev',
+    otpMode:
+      process.env.OTP_EMAIL_API_KEY || process.env.OTP_SMS_API_KEY
+        ? 'provider'
+        : process.env.OTP_REQUIRE_PROVIDER === 'true'
+        ? 'strict_provider_required'
+        : 'instant_hash',
+  });
+});
+
 // Production-grade OTP Verification API (HMAC-hashed, expiring, attempt-limited)
 app.post('/api/auth/otp/send', (req: Request, res: Response) => {
   const { channel, target, role } = req.body || {};

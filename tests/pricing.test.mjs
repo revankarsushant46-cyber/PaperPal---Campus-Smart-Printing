@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculatePrintEstimate, getShopReadyMinutes, getShopDeliveryMinutes, formatRupees } from '../src/utils/pricing.ts';
+import {
+  calculatePrintEstimate,
+  getShopReadyMinutes,
+  getShopDeliveryMinutes,
+  formatRupees,
+  formatUnitRate,
+  getUnitRateUnit,
+  getPerCopyAddonFee,
+} from '../src/utils/pricing.ts';
 
 const shop = { pricePerPageBw: 2, pricePerPageColor: 8, bulkPhotocopyPrice: 1, queueLength: 4, walkTime: '5 min' };
 const order = overrides => ({ pageCount: 14, copies: 1, format: 'A4', printType: 'bw', binding: 'none', ...overrides });
@@ -31,4 +39,18 @@ test('pickup and delivery estimates have documented minimums', () => {
 });
 test('formats totals in Indian rupees', () => {
   assert.equal(formatRupees(123456.2), '₹1,23,456');
+});
+test('unit rate helpers format decimals, units, and per-copy addon fees cleanly', () => {
+  assert.equal(formatUnitRate(1.5), '₹1.50');
+  assert.equal(formatUnitRate(1.75), '₹1.75');
+  assert.equal(formatUnitRate(15), '₹15');
+  assert.equal(getUnitRateUnit('bw'), 'page');
+  assert.equal(getUnitRateUnit('color'), 'page');
+  assert.equal(getUnitRateUnit('photo'), 'photo');
+  assert.equal(getUnitRateUnit('poster'), 'piece');
+  assert.equal(getPerCopyAddonFee(order({ binding: 'spiral' })), 25);
+  assert.equal(getPerCopyAddonFee(order({ binding: 'staple' })), 2);
+  assert.equal(getPerCopyAddonFee(order({ binding: 'none' })), 0);
+  assert.equal(getPerCopyAddonFee({ printType: 'photo', photoFinish: 'gloss_lam' }), 15);
+  assert.equal(getPerCopyAddonFee({ printType: 'poster', posterFinishing: 'eyelets' }), 30);
 });

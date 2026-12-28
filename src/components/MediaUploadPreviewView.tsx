@@ -9,6 +9,12 @@ import {
   getPosterMaterialOption,
   getPosterFinishingOption,
 } from '../utils/printOptions';
+import {
+  calculatePrintEstimate,
+  formatRupees,
+  formatUnitRate,
+  getPerCopyAddonFee,
+} from '../utils/pricing';
 import demoEventPoster from '../assets/images/demo_event_poster_1798382006471.jpg';
 import demoPhotoCampus from '../assets/images/demo_photo_campus_1798382007807.jpg';
 import demoPhotoArch from '../assets/images/demo_photo_arch_1798382007288.jpg';
@@ -18,6 +24,7 @@ import {
   UploadCloud,
   Image as ImageIcon,
   Plus,
+  Minus,
   Trash2,
   RotateCw,
   Ruler,
@@ -77,6 +84,7 @@ export const MediaUploadPreviewView: React.FC<MediaUploadPreviewViewProps> = ({
   } | null>(null);
   const [showBleedGuide, setShowBleedGuide] = useState(true);
   const [photoRotationMap, setPhotoRotationMap] = useState<Record<string, number>>({});
+  const [posterCopies, setPosterCopies] = useState<number>(() => Math.max(1, preferences.copies || 1));
 
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
@@ -127,6 +135,17 @@ export const MediaUploadPreviewView: React.FC<MediaUploadPreviewViewProps> = ({
       ...prev,
       [id]: ((prev[id] || 0) + 90) % 360,
     }));
+  };
+
+  const handleUpdatePhotoCopies = (id: string, nextCopies: number) => {
+    const safeCopies = Math.max(1, Math.min(999, nextCopies));
+    onChangePhotoItems(
+      photoItems.map((item) =>
+        item.id === id
+          ? { ...item, preferences: { ...item.preferences, copies: safeCopies, isBulkMode: false } }
+          : item
+      )
+    );
   };
 
   const handlePosterFile = (files: FileList | null) => {
@@ -192,6 +211,8 @@ export const MediaUploadPreviewView: React.FC<MediaUploadPreviewViewProps> = ({
     onProceedToPayment(uploaded, {
       ...preferences,
       printType: 'poster',
+      copies: Math.max(1, posterCopies),
+      isBulkMode: false,
       pageCount: 1,
     });
   };
@@ -201,6 +222,25 @@ export const MediaUploadPreviewView: React.FC<MediaUploadPreviewViewProps> = ({
   // =========================================================================
   if (mode === 'photo') {
     const isBwPhoto = preferences.photoColorMode === 'bw';
+    const currentPhotoUnitEstimate = calculatePrintEstimate(shop, {
+      ...preferences,
+      printType: 'photo',
+      copies: 1,
+      isBulkMode: false,
+    });
+    const totalPhotoCopies = photoItems.reduce(
+      (sum, item) => sum + Math.max(1, item.preferences.copies || 1),
+      0
+    );
+    const totalPhotoPrice = photoItems.reduce((sum, item) => {
+      const est = calculatePrintEstimate(shop, {
+        ...item.preferences,
+        printType: 'photo',
+        copies: Math.max(1, item.preferences.copies || 1),
+        isBulkMode: false,
+      });
+      return sum + est.totalPrice;
+    }, 0);
 
     return (
       <motion.div
@@ -389,23 +429,63 @@ export const MediaUploadPreviewView: React.FC<MediaUploadPreviewViewProps> = ({
                             </div>
                           </div>
 
-                          <div className="flex items-center justify-between pt-2 border-t border-slate-200/70 dark:border-slate-800">
-                            <button
-                              type="button"
-                              onClick={() => handleRotatePhoto(item.id)}
-                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:text-teal-600 dark:hover:text-teal-400 cursor-pointer"
-                            >
-                              <RotateCw className="w-3 h-3" />
-                              <span>Rotate</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleRemovePhoto(item.id)}
-                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
-                            >
-                              <Trash2 className="w-3 h-3" />
-                              <span>Remove</span>
-                            </button>
+                          <div className="flex items-center justify-between pt-2 border-t border-slate-200/70 dark:border-slate-800 gap-2">
+                            {/* Per-photo Copies Stepper */}
+                            <div className="inline-flex items-center gap-1 h-7 px-0.5 rounded-md bg-white dark:bg-[#0e1820] border border-slate-200 dark:border-slate-700">
+                              <button
+                                type="button"
+                                aria-label={`Decrease copies for ${item.name}`}
+                                disabled={(item.preferences.copies || 1) <= 1}
+                                onClick={() =>
+                                  handleUpdatePhotoCopies(item.id, (item.preferences.copies || 1) - 1)
+                                }
+                                className="w-6 h-6 rounded flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
+                              >
+                                <Minus className="w-3 h-3" />
+                              </button>
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                pattern="[0-9]*"
+                                aria-label={`Copies for ${item.name}`}
+                                value={item.preferences.copies || 1}
+                                onChange={(e) => {
+                                  const digits = e.target.value.replace(/[^0-9]/g, '');
+                                  const parsed = parseInt(digits, 10);
+                                  handleUpdatePhotoCopies(item.id, isNaN(parsed) ? 1 : parsed);
+                                }}
+                                className="w-7 text-center text-[11px] font-bold text-slate-900 dark:text-white bg-transparent focus:outline-hidden tabular-nums"
+                              />
+                              <button
+                                type="button"
+                                aria-label={`Increase copies for ${item.name}`}
+                                onClick={() =>
+                                  handleUpdatePhotoCopies(item.id, (item.preferences.copies || 1) + 1)
+                                }
+                                className="w-6 h-6 rounded flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                              >
+                                <Plus className="w-3 h-3" />
+                              </button>
+                            </div>
+
+                            <div className="flex items-center gap-2.5">
+                              <button
+                                type="button"
+                                onClick={() => handleRotatePhoto(item.id)}
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:text-teal-600 dark:hover:text-teal-400 cursor-pointer"
+                              >
+                                <RotateCw className="w-3 h-3" />
+                                <span>Rotate</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleRemovePhoto(item.id)}
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                                <span>Remove</span>
+                              </button>
+                            </div>
                           </div>
                         </div>
                       </div>
@@ -449,15 +529,23 @@ export const MediaUploadPreviewView: React.FC<MediaUploadPreviewViewProps> = ({
               </p>
             </div>
 
-            <div className="space-y-2 text-xs border-y border-slate-100 dark:border-slate-800 py-4">
+            <div className="space-y-2 text-xs border-y border-slate-100 dark:border-slate-800 py-4 tabular-nums">
               <div className="flex justify-between">
                 <span className="text-slate-500 dark:text-slate-400">Print hub</span>
                 <span className="font-semibold text-slate-900 dark:text-white">{shop.name}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500 dark:text-slate-400">Photos queued</span>
-                <span className="font-bold text-slate-900 dark:text-white tabular-nums">
-                  {photoItems.length}
+                <span className="text-slate-500 dark:text-slate-400">Current spec rate</span>
+                <span className="font-semibold text-slate-900 dark:text-white">
+                  {formatUnitRate(currentPhotoUnitEstimate.unitRate)} / photo
+                  {getPerCopyAddonFee(preferences) > 0 ? ` (+₹${getPerCopyAddonFee(preferences)})` : ''}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500 dark:text-slate-400">Photos × prints</span>
+                <span className="font-bold text-slate-900 dark:text-white">
+                  {photoItems.length} {photoItems.length === 1 ? 'photo' : 'photos'} · {totalPhotoCopies}{' '}
+                  {totalPhotoCopies === 1 ? 'print' : 'prints'}
                 </span>
               </div>
               <div className="flex justify-between">
@@ -467,6 +555,14 @@ export const MediaUploadPreviewView: React.FC<MediaUploadPreviewViewProps> = ({
                   Ready (No scan needed)
                 </span>
               </div>
+              {photoItems.length > 0 && (
+                <div className="pt-2.5 mt-1 border-t border-slate-100 dark:border-slate-800 flex items-baseline justify-between">
+                  <span className="font-bold text-slate-900 dark:text-white">Final Total</span>
+                  <span className="text-xl font-extrabold text-teal-700 dark:text-teal-400 leading-none">
+                    {formatRupees(totalPhotoPrice)}
+                  </span>
+                </div>
+              )}
             </div>
 
             <div className="space-y-2.5">
@@ -476,7 +572,11 @@ export const MediaUploadPreviewView: React.FC<MediaUploadPreviewViewProps> = ({
                 onClick={handleContinuePhoto}
                 className="w-full py-3.5 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-teal-400 dark:hover:bg-teal-300 text-white dark:text-slate-950 font-bold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45 transition-colors"
               >
-                <span>Continue to Payment</span>
+                <span>
+                  {photoItems.length > 0
+                    ? `Pay ${formatRupees(totalPhotoPrice)}`
+                    : 'Continue to Payment'}
+                </span>
                 <ArrowRight className="w-4 h-4" />
               </button>
 
@@ -501,6 +601,13 @@ export const MediaUploadPreviewView: React.FC<MediaUploadPreviewViewProps> = ({
   // POSTER & BANNER STUDIO FLOW (Dedicated Demo File, Bleed Guide, NO AI Preflight)
   // =========================================================================
   const isBwPoster = preferences.posterColorMode === 'bw';
+  const posterEstimate = calculatePrintEstimate(shop, {
+    ...preferences,
+    printType: 'poster',
+    copies: Math.max(1, posterCopies),
+    isBulkMode: false,
+  });
+  const posterAddonPerCopy = getPerCopyAddonFee(preferences);
 
   return (
     <motion.div
@@ -699,7 +806,7 @@ export const MediaUploadPreviewView: React.FC<MediaUploadPreviewViewProps> = ({
             </p>
           </div>
 
-          <div className="space-y-2 text-xs border-y border-slate-100 dark:border-slate-800 py-4">
+          <div className="space-y-2 text-xs border-y border-slate-100 dark:border-slate-800 py-4 tabular-nums">
             <div className="flex justify-between">
               <span className="text-slate-500 dark:text-slate-400">Material stock</span>
               <span className="font-semibold text-slate-900 dark:text-white">
@@ -719,11 +826,19 @@ export const MediaUploadPreviewView: React.FC<MediaUploadPreviewViewProps> = ({
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-slate-500 dark:text-slate-400">Copies</span>
-              <span className="font-bold text-slate-900 dark:text-white tabular-nums">
-                {preferences.copies}
+              <span className="text-slate-500 dark:text-slate-400">Rate per piece</span>
+              <span className="font-semibold text-slate-900 dark:text-white">
+                {formatUnitRate(posterEstimate.unitRate)} / piece
               </span>
             </div>
+            {posterAddonPerCopy > 0 && (
+              <div className="flex justify-between">
+                <span className="text-slate-500 dark:text-slate-400">Finishing fee</span>
+                <span className="font-semibold text-slate-900 dark:text-white">
+                  +₹{posterAddonPerCopy} / piece
+                </span>
+              </div>
+            )}
             <div className="flex justify-between">
               <span className="text-slate-500 dark:text-slate-400">Preflight mode</span>
               <span className="inline-flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-400">
@@ -733,13 +848,66 @@ export const MediaUploadPreviewView: React.FC<MediaUploadPreviewViewProps> = ({
             </div>
           </div>
 
+          {/* Poster Copies Stepper */}
+          <div className="space-y-1.5">
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Number of Pieces
+            </label>
+            <div className="flex items-center justify-between h-10 bg-slate-100 dark:bg-[#091218] rounded-lg border border-slate-200 dark:border-slate-700 px-1">
+              <button
+                type="button"
+                aria-label="Decrease poster copies"
+                disabled={posterCopies <= 1}
+                onClick={() => setPosterCopies((prev) => Math.max(1, prev - 1))}
+                className="w-8 h-8 rounded-md bg-white dark:bg-[#0e1820] border border-slate-200/80 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-200 disabled:opacity-35 cursor-pointer"
+              >
+                <Minus className="w-3.5 h-3.5" />
+              </button>
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  aria-label="Number of poster copies"
+                  value={posterCopies}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/[^0-9]/g, '');
+                    const parsed = parseInt(digits, 10);
+                    setPosterCopies(isNaN(parsed) ? 1 : Math.max(1, Math.min(999, parsed)));
+                  }}
+                  className="w-11 text-center text-sm font-extrabold text-slate-900 dark:text-white bg-transparent focus:outline-hidden tabular-nums"
+                />
+                <span className="text-xs text-slate-500 dark:text-slate-400">
+                  {posterCopies === 1 ? 'piece' : 'pieces'}
+                </span>
+              </div>
+              <button
+                type="button"
+                aria-label="Increase poster copies"
+                onClick={() => setPosterCopies((prev) => Math.min(999, prev + 1))}
+                className="w-8 h-8 rounded-md bg-white dark:bg-[#0e1820] border border-slate-200/80 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-200 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          <div className="p-3 rounded-lg bg-slate-50 dark:bg-[#091218] border border-slate-200/80 dark:border-slate-800 flex items-baseline justify-between tabular-nums">
+            <span className="text-xs font-bold text-slate-900 dark:text-white">Final Total</span>
+            <span className="text-xl font-extrabold text-teal-700 dark:text-teal-400 leading-none">
+              {formatRupees(posterEstimate.totalPrice)}
+            </span>
+          </div>
+
           <button
             type="button"
             disabled={!posterDoc}
             onClick={handleContinuePoster}
             className="w-full py-3.5 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-teal-400 dark:hover:bg-teal-300 text-white dark:text-slate-950 font-bold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45 transition-colors"
           >
-            <span>Continue to Payment</span>
+            <span>
+              {posterDoc ? `Pay ${formatRupees(posterEstimate.totalPrice)}` : 'Continue to Payment'}
+            </span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>
