@@ -1,9 +1,16 @@
 import 'dotenv/config';
-import express, { Request, Response } from 'express';
+import express from 'express';
+import type { Request, Response } from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, Type } from '@google/genai';
-import { createOtpService, normalizeOtpTarget } from './server/otpService';
+import { createOtpService, normalizeOtpTarget } from './server/otpService.ts';
+import { createAccountStore } from './server/accountStore.ts';
+import {
+  getActiveEmailProvider,
+  getConfiguredFromEmail,
+  sendVerificationEmail,
+} from './server/emailSender.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -29,13 +36,27 @@ if (process.env.GEMINI_API_KEY) {
 const IS_STRICT_PROD =
   process.env.NODE_ENV === 'production' || process.env.VITE_APP_MODE === 'production';
 
+const activeEmailProvider = getActiveEmailProvider();
+
 const otpService = createOtpService({
   secret: process.env.OTP_SECRET,
   isProduction: IS_STRICT_PROD,
-  hasEmailProvider: Boolean(process.env.OTP_EMAIL_API_KEY),
+  hasEmailProvider: activeEmailProvider !== 'none',
   hasSmsProvider: Boolean(process.env.OTP_SMS_API_KEY),
   allowInstantHash: process.env.OTP_REQUIRE_PROVIDER !== 'true',
 });
+
+const accountStore = createAccountStore({
+  secret: process.env.OTP_SECRET,
+});
+
+function extractBearerToken(req: Request): string | null {
+  const header = req.headers.authorization;
+  if (typeof header !== 'string') return null;
+  if (!header.startsWith('Bearer ')) return null;
+  const token = header.slice(7).trim();
+  return token || null;
+}
 
 // In-memory shared state for orders and shop settlements
 // Strict production mode starts completely empty; dev mode seeds sample orders for testing.
@@ -44,8 +65,8 @@ let globalOrders: any[] = IS_STRICT_PROD ? [] : [
     id: 'ord-101',
     orderNumber: 'PP-8492',
     shopId: 'shop-1',
-    shopName: 'Campus Xerox Point',
-    shopAddress: 'SAC Ground Floor, Next to Cafeteria',
+    shopName: 'Jumbo Xerox (RVCE Main Gate)',
+    shopAddress: 'Main Gate, RVCE Main Rd, Mailasandra, Bengaluru 560059',
     userEmail: 'manjurevankar150277@gmail.com',
     userName: 'Alex Verma',
     file: {
@@ -85,8 +106,8 @@ let globalOrders: any[] = IS_STRICT_PROD ? [] : [
     id: 'ord-102',
     orderNumber: 'PP-8493',
     shopId: 'shop-1',
-    shopName: 'Campus Xerox Point',
-    shopAddress: 'SAC Ground Floor, Next to Cafeteria',
+    shopName: 'Jumbo Xerox (RVCE Main Gate)',
+    shopAddress: 'Main Gate, RVCE Main Rd, Mailasandra, Bengaluru 560059',
     userEmail: 'priya.sharma@campus.edu',
     userName: 'Priya Sharma',
     file: {
@@ -129,8 +150,10 @@ app.get('/api/health', (_req: Request, res: Response) => {
   res.json({
     ok: true,
     mode: IS_STRICT_PROD ? 'production' : 'dev',
+    emailProvider: activeEmailProvider,
+    fromEmail: activeEmailProvider !== 'none' ? getConfiguredFromEmail() : undefined,
     otpMode:
-      process.env.OTP_EMAIL_API_KEY || process.env.OTP_SMS_API_KEY
+      activeEmailProvider !== 'none' || process.env.OTP_SMS_API_KEY
         ? 'provider'
         : process.env.OTP_REQUIRE_PROVIDER === 'true'
         ? 'strict_provider_required'
@@ -138,14 +161,57 @@ app.get('/api/health', (_req: Request, res: Response) => {
   });
 });
 
-// Production-grade OTP Verification API (HMAC-hashed, expiring, attempt-limited)
-app.post('/api/auth/otp/send', (req: Request, res: Response) => {
-  const { channel, target, role } = req.body || {};
-  const result = otpService.sendOtp({
-    channel: channel === 'phone' ? 'phone' : 'email',
-    target: typeof target === 'string' ? target : '',
-    role: role === 'shop_owner' ? 'shop_owner' : 'student',
+// Public auth provider status (never leaks API keys)
+app.get('/api/auth/status', (_req: Request, res: Response) => {
+  res.json({
+    emailProvider: activeEmailProvider,
+    hasLiveEmail: activeEmailProvider !== 'none',
+    hasLiveSms: Boolean(process.env.OTP_SMS_API_KEY),
+    fromEmail: getConfiguredFromEmail(),
   });
+});
+
+// Production-grade OTP Verification API (Encharge / Resend / Gmail SMTP + instant HMAC fallback)
+app.post('/api/auth/otp/send', async (req: Request, res: Response) => {
+  const { channel, target, role } = req.body || {};
+  const normalizedChannel = channel === 'phone' ? 'phone' : 'email';
+  const normalizedRole = role === 'shop_owner' ? 'shop_owner' : 'student';
+  const result = otpService.sendOtp({
+    channel: normalizedChannel,
+    target: typeof target === 'string' ? target : '',
+    role: normalizedRole,
+  });
+
+  if (!result.ok) {
+    return res.status(result.status).json(result);
+  }
+
+  // If a real email provider is configured (Encharge / Resend / Gmail SMTP), deliver the real 6-digit code
+  if (normalizedChannel === 'email' && activeEmailProvider !== 'none' && result.target && result.previewCode) {
+    const emailResult = await sendVerificationEmail({
+      to: result.target,
+      code: result.previewCode,
+      role: normalizedRole,
+    });
+    if (!emailResult.sent) {
+      return res.status(502).json({
+        ok: false,
+        status: 502,
+        message: emailResult.error || 'Could not send verification email. Please check email provider credentials.',
+      });
+    }
+    return res.status(200).json({
+      ok: true,
+      status: 200,
+      target: result.target,
+      expiresInSec: result.expiresInSec,
+      deliveryMode: 'provider',
+      provider: emailResult.provider,
+      hashKey: result.hashKey,
+      message: `6-digit verification code sent from ${getConfiguredFromEmail()} to ${result.target}.`,
+    });
+  }
+
   return res.status(result.status).json(result);
 });
 
@@ -157,6 +223,113 @@ app.post('/api/auth/otp/verify', (req: Request, res: Response) => {
     role: role === 'shop_owner' ? 'shop_owner' : 'student',
     code: typeof code === 'string' ? code : '',
   });
+  return res.status(result.status).json(result);
+});
+
+// Check if an account already exists before login/signup
+app.post('/api/auth/check', (req: Request, res: Response) => {
+  const { role, email, phone } = req.body || {};
+  const result = accountStore.checkExists({
+    role: role === 'shop_owner' ? 'shop_owner' : 'student',
+    email: typeof email === 'string' ? email : undefined,
+    phone: typeof phone === 'string' ? phone : undefined,
+  });
+  return res.json(result);
+});
+
+// Create a new Student or Shop Owner account (requires email OR phone verified, NOT both)
+app.post('/api/auth/register', (req: Request, res: Response) => {
+  const { role, name, email, phone, emailToken, phoneToken, shopId, shopName, deliveryAddress } = req.body || {};
+  const normalizedRole = role === 'shop_owner' ? 'shop_owner' : 'student';
+  const normalizedEmail = typeof email === 'string' ? normalizeOtpTarget('email', email) : null;
+  const normalizedPhone = typeof phone === 'string' ? normalizeOtpTarget('phone', phone) : null;
+
+  const emailReceipt = typeof emailToken === 'string' ? otpService.verifyReceiptToken(emailToken) : null;
+  const phoneReceipt = typeof phoneToken === 'string' ? otpService.verifyReceiptToken(phoneToken) : null;
+
+  const emailVerified = Boolean(
+    emailReceipt &&
+      emailReceipt.channel === 'email' &&
+      emailReceipt.role === normalizedRole &&
+      normalizedEmail &&
+      emailReceipt.target === normalizedEmail
+  );
+  const phoneVerified = Boolean(
+    phoneReceipt &&
+      phoneReceipt.channel === 'phone' &&
+      phoneReceipt.role === normalizedRole &&
+      normalizedPhone &&
+      phoneReceipt.target === normalizedPhone
+  );
+
+  const result = accountStore.register({
+    role: normalizedRole,
+    name: typeof name === 'string' ? name : '',
+    email: normalizedEmail ?? undefined,
+    phone: typeof phone === 'string' ? phone : undefined,
+    emailVerified,
+    phoneVerified,
+    shopId: typeof shopId === 'string' ? shopId : undefined,
+    shopName: typeof shopName === 'string' ? shopName : undefined,
+    deliveryAddress: typeof deliveryAddress === 'string' ? deliveryAddress : undefined,
+  });
+  return res.status(result.status).json(result);
+});
+
+// Log in strictly for EXISTING Student or Shop Owner accounts (email OR phone verified)
+app.post('/api/auth/login', (req: Request, res: Response) => {
+  const { role, email, phone, emailToken, phoneToken } = req.body || {};
+  const normalizedRole = role === 'shop_owner' ? 'shop_owner' : 'student';
+  const normalizedEmail = typeof email === 'string' ? normalizeOtpTarget('email', email) : null;
+  const normalizedPhone = typeof phone === 'string' ? normalizeOtpTarget('phone', phone) : null;
+
+  const emailReceipt = typeof emailToken === 'string' ? otpService.verifyReceiptToken(emailToken) : null;
+  const phoneReceipt = typeof phoneToken === 'string' ? otpService.verifyReceiptToken(phoneToken) : null;
+
+  const emailVerified = Boolean(
+    emailReceipt &&
+      emailReceipt.channel === 'email' &&
+      emailReceipt.role === normalizedRole &&
+      normalizedEmail &&
+      emailReceipt.target === normalizedEmail
+  );
+  const phoneVerified = Boolean(
+    phoneReceipt &&
+      phoneReceipt.channel === 'phone' &&
+      phoneReceipt.role === normalizedRole &&
+      normalizedPhone &&
+      phoneReceipt.target === normalizedPhone
+  );
+
+  const result = accountStore.login({
+    role: normalizedRole,
+    email: normalizedEmail ?? undefined,
+    phone: typeof phone === 'string' ? phone : undefined,
+    emailVerified,
+    phoneVerified,
+  });
+  return res.status(result.status).json(result);
+});
+
+app.get('/api/auth/me', (req: Request, res: Response) => {
+  const account = accountStore.verifySession(extractBearerToken(req));
+  if (!account) {
+    return res.status(401).json({ ok: false, message: 'Not signed in.' });
+  }
+  return res.json({ ok: true, account });
+});
+
+app.post('/api/auth/logout', (req: Request, res: Response) => {
+  accountStore.logout(extractBearerToken(req));
+  return res.json({ ok: true, message: 'Logged out successfully.' });
+});
+
+app.post('/api/auth/account/delete', (req: Request, res: Response) => {
+  const token = extractBearerToken(req);
+  const result = accountStore.deleteAccount(token);
+  if (result.ok && result.deletedShopId) {
+    registeredShops = registeredShops.filter((s) => s.id !== result.deletedShopId);
+  }
   return res.status(result.status).json(result);
 });
 
@@ -376,20 +549,22 @@ app.post('/api/shops', (req: Request, res: Response) => {
     phoneVerified,
   };
 
-  if (!trimmedName || !checks.locationValid || !checks.phoneValid || !checks.upiValid) {
+  if (!trimmedName || !checks.locationValid || !checks.upiValid) {
     return res.status(400).json({
       success: false,
       checks,
-      error: 'Please verify shop name, campus location, phone number, and UPI VPA.',
+      error: 'Please verify shop name, campus location, and UPI VPA.',
     });
   }
 
-  if (IS_STRICT_PROD && (!emailVerified || !phoneVerified)) {
-    return res.status(403).json({
-      success: false,
-      checks,
-      error: 'Verify both shop email and phone number via OTP before registering in production.',
-    });
+  if (!emailVerified && !phoneVerified) {
+    if (IS_STRICT_PROD) {
+      return res.status(403).json({
+        success: false,
+        checks,
+        error: 'Verify either shop email or phone number via OTP before registering.',
+      });
+    }
   }
 
   const record = {
@@ -404,6 +579,10 @@ app.post('/api/shops', (req: Request, res: Response) => {
   };
 
   registeredShops.unshift(record);
+  const bearerAccount = accountStore.verifySession(extractBearerToken(req));
+  if (bearerAccount && bearerAccount.role === 'shop_owner') {
+    accountStore.updateAccountShop(bearerAccount.id, record.id, record.name);
+  }
   return res.status(201).json({ success: true, checks, shop: record });
 });
 
@@ -485,9 +664,13 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    app.use(express.static(path.join(__dirname, 'dist')));
+    const distDir = path.join(__dirname, 'dist');
+    app.use('/api', (_req: Request, res: Response) => {
+      res.status(404).json({ error: 'API route not found' });
+    });
+    app.use(express.static(distDir));
     app.get('*', (_req: Request, res: Response) => {
-      res.sendFile(path.join(__dirname, 'dist', 'index.html'));
+      res.sendFile(path.join(distDir, 'index.html'));
     });
   }
 

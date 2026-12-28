@@ -73,7 +73,7 @@ service cloud.firestore {
         && data.uid == uid
         && isValidId(data.uid)
         && isStr(data.name, 1, 120)
-        && isStr(data.email, 3, 180)
+        && isStr(data.email, 0, 180)
         && isStr(data.phone, 0, 40)
         && isStr(data.rollNumber, 0, 60)
         && isStr(data.hostelRoom, 0, 240)
@@ -259,7 +259,7 @@ service cloud.firestore {
           'deliveryPlaceId', 'emailVerified', 'phoneVerified', 'onboardingComplete',
           'hasRegisteredShop', 'registeredShopId', 'updatedAt'
         ]);
-      allow delete: if false;
+      allow delete: if isValidId(userId) && isOwner(userId);
 
       match /savedPreferences/{presetId} {
         allow get: if isValidId(userId) && isValidId(presetId) && isOwner(userId);

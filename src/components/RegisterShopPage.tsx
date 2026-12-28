@@ -20,6 +20,8 @@ import {
   CheckCircle2,
   AlertCircle,
   Mail,
+  LogIn,
+  UserPlus,
 } from 'lucide-react';
 import { Shop, PrintType } from '../types';
 import { OtpVerifyField } from './OtpVerifyField';
@@ -30,12 +32,16 @@ import origamiShopSchedule from '../assets/images/origami_shop_schedule_17983631
 import { ThemedTimePicker } from './ThemedTimePicker';
 
 interface RegisterShopPageProps {
-  onRegisterShop: (shopData: Partial<Shop>) => void;
+  onRegisterShop: (shopData: Partial<Shop>, ownerSession?: { name: string; email: string; phone: string; sessionToken?: string }) => void;
+  onShopOwnerLogin?: (session: { name: string; email: string; shopId?: string; sessionToken: string }) => void;
   onExploreDemoShop: () => void;
   onBackToStudent: () => void;
+  showDevDemoOwner?: boolean;
+  onDemoShopkeeperSignIn?: () => void;
 }
 
 type OnboardingPhase = 1 | 2 | 3;
+type ShopAuthMode = 'login' | 'register';
 
 interface ServiceItem {
   id: string;
@@ -125,9 +131,14 @@ function summarizeDays(selected: string[]): string {
 
 export const RegisterShopPage: React.FC<RegisterShopPageProps> = ({
   onRegisterShop,
+  onShopOwnerLogin,
   onExploreDemoShop,
   onBackToStudent,
+  showDevDemoOwner = false,
+  onDemoShopkeeperSignIn,
 }) => {
+  const [authMode, setAuthMode] = useState<ShopAuthMode>('register');
+  const [loginBusy, setLoginBusy] = useState(false);
   const [phase, setPhase] = useState<OnboardingPhase>(1);
   const [direction, setDirection] = useState<1 | -1>(1);
 
@@ -184,9 +195,60 @@ export const RegisterShopPage: React.FC<RegisterShopPageProps> = ({
     setPhase(next);
   };
 
-  const handlePhase1Next = () => {
+  const handleShopLogin = async () => {
     const cleanPhoneDigits = phone.replace(/[^0-9]/g, '');
     const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(shopEmail.trim());
+    const phoneValid = cleanPhoneDigits.length >= 10;
+
+    if (!emailValid && !phoneValid) {
+      setPhaseError('Enter your registered shop email or 10-digit mobile number.');
+      return;
+    }
+    if (!emailVerified && !phoneVerified) {
+      setPhaseError('Verify either your shop email or mobile number to log in.');
+      return;
+    }
+
+    setPhaseError(null);
+    setLoginBusy(true);
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          role: 'shop_owner',
+          email: emailValid ? shopEmail.trim().toLowerCase() : undefined,
+          phone: phoneValid ? phone.trim() : undefined,
+          emailToken: emailVerified ? emailToken : undefined,
+          phoneToken: phoneVerified ? phoneToken : undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok || !data.account) {
+        setPhaseError(data.message || 'No shop owner account found. Switch to Register New Shop.');
+        return;
+      }
+      onShopOwnerLogin?.({
+        name: data.account.shopName || data.account.name,
+        email: data.account.email || data.account.phone || '',
+        shopId: data.account.shopId,
+        sessionToken: data.sessionToken,
+      });
+    } catch {
+      setPhaseError('Network error while logging in. Please try again.');
+    } finally {
+      setLoginBusy(false);
+    }
+  };
+
+  const handlePhase1Next = () => {
+    if (authMode === 'login') {
+      void handleShopLogin();
+      return;
+    }
+    const cleanPhoneDigits = phone.replace(/[^0-9]/g, '');
+    const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(shopEmail.trim());
+    const phoneValid = cleanPhoneDigits.length >= 10;
     if (!shopName.trim()) {
       setPhaseError('Enter your print shop name to continue.');
       return;
@@ -195,20 +257,16 @@ export const RegisterShopPage: React.FC<RegisterShopPageProps> = ({
       setPhaseError('Enter a clear campus location or landmark (at least 5 characters).');
       return;
     }
-    if (!emailValid) {
-      setPhaseError('Enter a valid shop owner email address.');
-      return;
-    }
-    if (cleanPhoneDigits.length < 10) {
-      setPhaseError('Enter a valid 10-digit phone or WhatsApp number.');
+    if (!emailValid && !phoneValid) {
+      setPhaseError('Enter either a valid shop email address or a 10-digit phone number.');
       return;
     }
     if (!upiId.trim() || !upiId.includes('@')) {
       setPhaseError('Enter a valid settlement UPI VPA (e.g. yourshop@okhdfcbank).');
       return;
     }
-    if (!emailVerified || !phoneVerified) {
-      setPhaseError('Verify both shop email and phone number via OTP before continuing.');
+    if (!emailVerified && !phoneVerified) {
+      setPhaseError('Verify either your shop email OR phone number via OTP before continuing.');
       return;
     }
     goToPhase(2);
@@ -359,11 +417,38 @@ export const RegisterShopPage: React.FC<RegisterShopPageProps> = ({
     setIsVerifying(true);
 
     const payload = buildShopPayload();
+    let ownerSessionToken: string | undefined;
+
+    // Register shop owner account so future logins enforce existing-account verification
+    try {
+      const regRes = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          role: 'shop_owner',
+          name: shopName.trim(),
+          shopName: shopName.trim(),
+          email: shopEmail.trim() ? shopEmail.trim().toLowerCase() : undefined,
+          phone: phone.replace(/[^0-9]/g, '').length >= 10 ? phone.trim() : undefined,
+          emailToken: emailVerified ? emailToken : undefined,
+          phoneToken: phoneVerified ? phoneToken : undefined,
+        }),
+      });
+      if (regRes.ok) {
+        const regData = await regRes.json();
+        ownerSessionToken = regData.sessionToken;
+      }
+    } catch {
+      // Non-fatal fallback
+    }
 
     // Real non-blocking backend registration check (gracefully falls back if endpoint unavailable)
     fetch('/api/shops', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(ownerSessionToken ? { Authorization: `Bearer ${ownerSessionToken}` } : {}),
+      },
       body: JSON.stringify({
         ...payload,
         email: shopEmail.trim().toLowerCase(),
@@ -393,7 +478,7 @@ export const RegisterShopPage: React.FC<RegisterShopPageProps> = ({
     }, 380);
 
     schedule(() => {
-      setStepStatus(1, phoneValid ? 'done' : 'warn');
+      setStepStatus(1, phoneValid || emailVerified ? 'done' : 'warn');
       setStepStatus(2, 'checking');
     }, 780);
 
@@ -408,7 +493,12 @@ export const RegisterShopPage: React.FC<RegisterShopPageProps> = ({
     }, 1580);
 
     schedule(() => {
-      onRegisterShop(payload);
+      onRegisterShop(payload, {
+        name: shopName.trim(),
+        email: shopEmail.trim().toLowerCase(),
+        phone: phone.trim(),
+        sessionToken: ownerSessionToken,
+      });
     }, 2200);
   };
 
@@ -523,14 +613,25 @@ export const RegisterShopPage: React.FC<RegisterShopPageProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/15">
-              <button
-                type="button"
-                onClick={onExploreDemoShop}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/25 text-white text-xs font-bold transition-colors cursor-pointer"
-              >
-                <span>Preview Live Demo Shop OS</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onExploreDemoShop}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/25 text-white text-xs font-bold transition-colors cursor-pointer"
+                >
+                  <span>Preview Live Demo Shop OS</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+                {showDevDemoOwner && onDemoShopkeeperSignIn && (
+                  <button
+                    type="button"
+                    onClick={onDemoShopkeeperSignIn}
+                    className="inline-flex items-center gap-2 px-3.5 py-2 rounded-md bg-teal-400/25 hover:bg-teal-400/35 backdrop-blur-md border border-teal-300/45 text-teal-100 text-xs font-bold transition-colors cursor-pointer"
+                  >
+                    <span>Demo Shopkeeper (Dev Only)</span>
+                  </button>
+                )}
+              </div>
 
               <button
                 type="button"
@@ -545,78 +646,117 @@ export const RegisterShopPage: React.FC<RegisterShopPageProps> = ({
 
         {/* RIGHT PARTITION: Sliding Multi-Phase Form Panel */}
         <div className="lg:col-span-7 xl:col-span-6 p-6 sm:p-8 lg:p-10 flex flex-col justify-between relative">
-          {/* Compact Stepper Header */}
-          <div className="max-w-xl w-full mx-auto flex items-center justify-between pb-5 mb-5 border-b border-slate-100 dark:border-slate-800/80">
-            <div className="flex items-center gap-2.5">
-              {([
-                { num: 1 as OnboardingPhase, label: 'Details' },
-                { num: 2 as OnboardingPhase, label: 'Services' },
-                { num: 3 as OnboardingPhase, label: 'Timings' },
-              ]).map((s, idx) => {
-                const active = phase === s.num;
-                const done = phase > s.num;
-                return (
-                  <React.Fragment key={s.num}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (s.num < phase) goToPhase(s.num);
-                      }}
-                      disabled={s.num > phase}
-                      className={`inline-flex items-center gap-1.5 text-xs font-bold transition-colors ${
-                        active
-                          ? 'text-cyan-700 dark:text-cyan-300'
-                          : done
-                          ? 'text-teal-600 dark:text-teal-400 cursor-pointer hover:underline'
-                          : 'text-slate-400 dark:text-slate-600 cursor-default'
-                      }`}
-                    >
-                      <span
-                        className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-extrabold border ${
-                          active
-                            ? 'bg-cyan-500 dark:bg-cyan-400 border-cyan-500 dark:border-cyan-400 text-white dark:text-slate-950'
-                            : done
-                            ? 'bg-teal-600 dark:bg-teal-500 border-teal-600 dark:border-teal-500 text-white dark:text-slate-950'
-                            : 'border-slate-300 dark:border-slate-700 text-slate-400 dark:text-slate-600'
-                        }`}
-                      >
-                        {done ? <Check className="w-3 h-3 stroke-[3]" /> : s.num}
-                      </span>
-                      <span className="hidden sm:inline">{s.label}</span>
-                    </button>
-                    {idx < 2 && (
-                      <div
-                        className={`w-6 h-px ${
-                          phase > s.num
-                            ? 'bg-teal-500 dark:bg-teal-400'
-                            : 'bg-slate-200 dark:bg-slate-800'
-                        }`}
-                      />
-                    )}
-                  </React.Fragment>
-                );
-              })}
-            </div>
-
-            {phase === 2 && (
+          {/* Mode Toggle + Compact Stepper Header */}
+          <div className="max-w-xl w-full mx-auto space-y-4 pb-5 mb-5 border-b border-slate-100 dark:border-slate-800/80">
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-slate-100 dark:bg-[#091218] border border-slate-200 dark:border-slate-800">
               <button
                 type="button"
-                onClick={() => setShowAddService((v) => !v)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-cyan-50 dark:bg-cyan-950/60 hover:bg-cyan-100 dark:hover:bg-cyan-900/60 border border-cyan-300 dark:border-cyan-700/80 text-cyan-800 dark:text-cyan-200 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+                onClick={() => {
+                  setAuthMode('login');
+                  setPhase(1);
+                  setPhaseError(null);
+                }}
+                className={`py-2 px-3 rounded-md text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  authMode === 'login'
+                    ? 'bg-white dark:bg-teal-500 text-teal-700 dark:text-slate-950 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
               >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add Service</span>
+                <LogIn className="w-3.5 h-3.5" />
+                <span>Log In to Shop</span>
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('register');
+                  setPhase(1);
+                  setPhaseError(null);
+                }}
+                className={`py-2 px-3 rounded-md text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  authMode === 'register'
+                    ? 'bg-white dark:bg-teal-500 text-teal-700 dark:text-slate-950 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+                <span>Register New Shop</span>
+              </button>
+            </div>
+
+            {authMode === 'register' && (
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                {([
+                  { num: 1 as OnboardingPhase, label: 'Details' },
+                  { num: 2 as OnboardingPhase, label: 'Services' },
+                  { num: 3 as OnboardingPhase, label: 'Timings' },
+                ]).map((s, idx) => {
+                  const active = phase === s.num;
+                  const done = phase > s.num;
+                  return (
+                    <React.Fragment key={s.num}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (s.num < phase) goToPhase(s.num);
+                        }}
+                        disabled={s.num > phase}
+                        className={`inline-flex items-center gap-1.5 text-xs font-bold transition-colors ${
+                          active
+                            ? 'text-cyan-700 dark:text-cyan-300'
+                            : done
+                            ? 'text-teal-600 dark:text-teal-400 cursor-pointer hover:underline'
+                            : 'text-slate-400 dark:text-slate-600 cursor-default'
+                        }`}
+                      >
+                        <span
+                          className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-extrabold border ${
+                            active
+                              ? 'bg-cyan-500 dark:bg-cyan-400 border-cyan-500 dark:border-cyan-400 text-white dark:text-slate-950'
+                              : done
+                              ? 'bg-teal-600 dark:bg-teal-500 border-teal-600 dark:border-teal-500 text-white dark:text-slate-950'
+                              : 'border-slate-300 dark:border-slate-700 text-slate-400 dark:text-slate-600'
+                          }`}
+                        >
+                          {done ? <Check className="w-3 h-3 stroke-[3]" /> : s.num}
+                        </span>
+                        <span className="hidden sm:inline">{s.label}</span>
+                      </button>
+                      {idx < 2 && (
+                        <div
+                          className={`w-6 h-px ${
+                            phase > s.num
+                              ? 'bg-teal-500 dark:bg-teal-400'
+                              : 'bg-slate-200 dark:bg-slate-800'
+                          }`}
+                        />
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </div>
+
+              {phase === 2 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAddService((v) => !v)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-cyan-50 dark:bg-cyan-950/60 hover:bg-cyan-100 dark:hover:bg-cyan-900/60 border border-cyan-300 dark:border-cyan-700/80 text-cyan-800 dark:text-cyan-200 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Service</span>
+                </button>
+              )}
+            </div>
             )}
           </div>
 
           {/* Phase Body */}
           <div className="max-w-xl w-full mx-auto flex-1 flex flex-col justify-center">
             <AnimatePresence mode="wait" custom={direction}>
-              {/* PHASE 1: SHOP DETAILS & UPI */}
+              {/* PHASE 1: SHOP DETAILS & UPI (or Existing Shop Login) */}
               {phase === 1 && (
                 <motion.div
-                  key="phase-1"
+                  key={`phase-1-${authMode}`}
                   custom={direction}
                   variants={slideVariants}
                   initial="enter"
@@ -627,54 +767,65 @@ export const RegisterShopPage: React.FC<RegisterShopPageProps> = ({
                 >
                   <div>
                     <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-                      Register Your Campus Shop
+                      {authMode === 'login' ? 'Shop Owner Log In' : 'Register Your Campus Shop'}
                     </h2>
                     <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-                      Start with your counter identity, contact number, and payout UPI handle.
+                      {authMode === 'login'
+                        ? 'Only registered shop accounts can log in. Verify either your shop email OR mobile number.'
+                        : 'Verify either your shop email OR mobile number — both are optional as long as one is verified.'}
                     </p>
                   </div>
 
                   <div className="space-y-4">
+                    {authMode === 'register' && (
+                      <>
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5">
+                            Print Shop Name
+                          </label>
+                          <div className="relative">
+                            <Store className="w-4 h-4 text-teal-600 dark:text-teal-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            <input
+                              type="text"
+                              value={shopName}
+                              onChange={(e) => {
+                                setShopName(e.target.value);
+                                setPhaseError(null);
+                              }}
+                              placeholder="e.g. Jumbo Xerox (RVCE Main Gate)"
+                              className="w-full text-sm font-medium bg-slate-50 dark:bg-[#091218] text-slate-900 dark:text-white pl-9 pr-3 py-2.5 rounded-md border border-slate-200 dark:border-slate-700 focus:outline-hidden focus:bg-white dark:focus:bg-[#0f1920] focus:border-cyan-500 transition-colors"
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <AddressAutocompleteInput
+                            id="shop-location-input"
+                            label="Campus Location / Landmark"
+                            value={address}
+                            onChangeText={(val) => {
+                              setAddress(val);
+                              setPhaseError(null);
+                            }}
+                            onSelectPlace={(place) => {
+                              setAddress(place.address);
+                              setPhaseError(null);
+                            }}
+                            placeholder="Search shop address or RVCE landmark..."
+                          />
+                        </div>
+                      </>
+                    )}
+
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5">
-                        Print Shop Name
-                      </label>
-                      <div className="relative">
-                        <Store className="w-4 h-4 text-teal-600 dark:text-teal-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        <input
-                          type="text"
-                          value={shopName}
-                          onChange={(e) => {
-                            setShopName(e.target.value);
-                            setPhaseError(null);
-                          }}
-                          placeholder="e.g. Apex Digital Xerox & Plotting Hub"
-                          className="w-full text-sm font-medium bg-slate-50 dark:bg-[#091218] text-slate-900 dark:text-white pl-9 pr-3 py-2.5 rounded-md border border-slate-200 dark:border-slate-700 focus:outline-hidden focus:bg-white dark:focus:bg-[#0f1920] focus:border-cyan-500 transition-colors"
-                        />
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider">
+                          Shop Email Address
+                        </label>
+                        <span className="text-[10px] font-semibold text-slate-400">
+                          {phoneVerified ? 'Optional (mobile verified)' : 'Verify email OR mobile'}
+                        </span>
                       </div>
-                    </div>
-
-                    <div>
-                      <AddressAutocompleteInput
-                        id="shop-location-input"
-                        label="Campus Location / Landmark"
-                        value={address}
-                        onChangeText={(val) => {
-                          setAddress(val);
-                          setPhaseError(null);
-                        }}
-                        onSelectPlace={(place) => {
-                          setAddress(place.address);
-                          setPhaseError(null);
-                        }}
-                        placeholder="Search shop address or campus landmark..."
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5">
-                        Shop Email Address
-                      </label>
                       <div className="relative">
                         <Mail className="w-4 h-4 text-sky-600 dark:text-sky-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                         <input
@@ -703,11 +854,16 @@ export const RegisterShopPage: React.FC<RegisterShopPageProps> = ({
                       />
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div className={`grid grid-cols-1 ${authMode === 'register' ? 'sm:grid-cols-2' : ''} gap-3.5`}>
                       <div>
-                        <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5">
-                          Phone / WhatsApp
-                        </label>
+                        <div className="flex items-center justify-between mb-1.5">
+                          <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider">
+                            Phone / WhatsApp
+                          </label>
+                          <span className="text-[10px] font-semibold text-slate-400">
+                            {emailVerified ? 'Optional' : 'OR verify'}
+                          </span>
+                        </div>
                         <div className="relative">
                           <Phone className="w-4 h-4 text-teal-600 dark:text-teal-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                           <input
@@ -719,7 +875,7 @@ export const RegisterShopPage: React.FC<RegisterShopPageProps> = ({
                               setPhoneToken('');
                               setPhaseError(null);
                             }}
-                            placeholder="+91 98112 34567"
+                            placeholder="+91 98457 50734"
                             className="w-full text-sm font-medium bg-slate-50 dark:bg-[#091218] text-slate-900 dark:text-white pl-9 pr-3 py-2.5 rounded-md border border-slate-200 dark:border-slate-700 focus:outline-hidden focus:bg-white dark:focus:bg-[#0f1920] focus:border-cyan-500 transition-colors tabular-nums"
                           />
                         </div>
@@ -736,24 +892,26 @@ export const RegisterShopPage: React.FC<RegisterShopPageProps> = ({
                         />
                       </div>
 
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5">
-                          Settlement UPI VPA
-                        </label>
-                        <div className="relative">
-                          <Wallet className="w-4 h-4 text-sky-600 dark:text-sky-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                          <input
-                            type="text"
-                            value={upiId}
-                            onChange={(e) => {
-                              setUpiId(e.target.value);
-                              setPhaseError(null);
-                            }}
-                            placeholder="shopkeeper@okhdfcbank"
-                            className="w-full text-sm font-medium bg-slate-50 dark:bg-[#091218] text-slate-900 dark:text-white pl-9 pr-3 py-2.5 rounded-md border border-slate-200 dark:border-slate-700 focus:outline-hidden focus:bg-white dark:focus:bg-[#0f1920] focus:border-cyan-500 transition-colors"
-                          />
+                      {authMode === 'register' && (
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5">
+                            Settlement UPI VPA
+                          </label>
+                          <div className="relative">
+                            <Wallet className="w-4 h-4 text-sky-600 dark:text-sky-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            <input
+                              type="text"
+                              value={upiId}
+                              onChange={(e) => {
+                                setUpiId(e.target.value);
+                                setPhaseError(null);
+                              }}
+                              placeholder="shopkeeper@okhdfcbank"
+                              className="w-full text-sm font-medium bg-slate-50 dark:bg-[#091218] text-slate-900 dark:text-white pl-9 pr-3 py-2.5 rounded-md border border-slate-200 dark:border-slate-700 focus:outline-hidden focus:bg-white dark:focus:bg-[#0f1920] focus:border-cyan-500 transition-colors"
+                            />
+                          </div>
                         </div>
-                      </div>
+                      )}
                     </div>
                   </div>
                 </motion.div>
@@ -1106,11 +1264,20 @@ export const RegisterShopPage: React.FC<RegisterShopPageProps> = ({
             {phase === 1 && (
               <button
                 type="button"
+                disabled={loginBusy}
                 onClick={handlePhase1Next}
-                className="flex-1 py-3.5 px-5 rounded-md bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 font-bold text-sm btn-press flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                className="flex-1 py-3.5 px-5 rounded-md bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 font-bold text-sm btn-press flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-50"
               >
-                <span>Next · Select Services</span>
-                <ArrowRight className="w-4 h-4" />
+                {loginBusy ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <>
+                    <span>
+                      {authMode === 'login' ? 'Log In to Shop OS' : 'Next · Select Services'}
+                    </span>
+                    <ArrowRight className="w-4 h-4" />
+                  </>
+                )}
               </button>
             )}
 

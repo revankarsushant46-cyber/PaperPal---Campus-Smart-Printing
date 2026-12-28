@@ -120,6 +120,9 @@ export const UploadPreFlightView: React.FC<UploadPreFlightViewProps> = ({
   );
   const [copies, setCopies] = useState<number>(() => Math.max(1, preferences.copies || 1));
   const [isBulkMode, setIsBulkMode] = useState<boolean>(() => Boolean(preferences.isBulkMode));
+  const [bulkCopies, setBulkCopies] = useState<number>(() =>
+    preferences.isBulkMode && (preferences.bulkCopies ?? 0) > 0 ? Math.max(1, preferences.bulkCopies!) : 2
+  );
   const [showBulkConfirmModal, setShowBulkConfirmModal] = useState(false);
 
   const previewScrollRef = useRef<HTMLDivElement | null>(null);
@@ -392,7 +395,8 @@ export const UploadPreFlightView: React.FC<UploadPreFlightViewProps> = ({
     if (!doc) return;
     const updatedDoc = report ? { ...doc, preflight: report } : doc;
     const effectivePageCount = Math.max(1, doc.pageCount - (doc.excludedPages?.length || 0));
-    const effectiveCopies = isBulkMode ? Math.max(2, copies) : Math.max(1, copies);
+    const directCopies = Math.max(1, copies);
+    const activeBulkCopies = canUseBulk && isBulkMode ? Math.max(1, bulkCopies) : 0;
     const session: UploadReviewSession = {
       doc: updatedDoc,
       report,
@@ -408,8 +412,9 @@ export const UploadPreFlightView: React.FC<UploadPreFlightViewProps> = ({
       {
         ...preferences,
         pageCount: effectivePageCount,
-        copies: effectiveCopies,
-        isBulkMode: isBulkMode && effectiveCopies > 1,
+        copies: directCopies,
+        bulkCopies: activeBulkCopies,
+        isBulkMode: activeBulkCopies > 0,
       },
       session
     );
@@ -502,17 +507,20 @@ export const UploadPreFlightView: React.FC<UploadPreFlightViewProps> = ({
   const printablePageCount = doc
     ? Math.max(1, doc.pageCount - (doc.excludedPages?.length || 0))
     : 0;
-  const effectiveCopies = isBulkMode ? Math.max(2, copies) : Math.max(1, copies);
+  const directCopies = Math.max(1, copies);
   const canUseBulk = preferences.printType === 'bw' || preferences.printType === 'color';
+  const activeBulkCopies = canUseBulk && isBulkMode ? Math.max(1, bulkCopies) : 0;
+  const totalCopies = directCopies + activeBulkCopies;
   const liveEstimate = useMemo(
     () =>
       calculatePrintEstimate(shop, {
         ...preferences,
         pageCount: Math.max(1, printablePageCount),
-        copies: effectiveCopies,
-        isBulkMode: canUseBulk && isBulkMode,
+        copies: directCopies,
+        bulkCopies: activeBulkCopies,
+        isBulkMode: activeBulkCopies > 0,
       }),
-    [shop, preferences, printablePageCount, effectiveCopies, canUseBulk, isBulkMode]
+    [shop, preferences, printablePageCount, directCopies, activeBulkCopies]
   );
   const isSplitMode = Boolean(doc && (stage === 'scanning' || stage === 'review'));
 
@@ -892,26 +900,22 @@ export const UploadPreFlightView: React.FC<UploadPreFlightViewProps> = ({
                       </span>
                     </div>
 
-                    {/* Copies Stepper */}
+                    {/* Direct Print Copies Stepper */}
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between">
                         <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                          Number of Copies
+                          Direct Print Copies
                         </label>
-                        {isBulkMode && (
-                          <span className="text-[10px] font-semibold text-teal-700 dark:text-teal-400">
-                            Min 2 for bulk
-                          </span>
-                        )}
+                        <span className="text-[10px] font-medium text-slate-400 tabular-nums">
+                          {formatUnitRate(liveEstimate.unitRate)}/pg base rate
+                        </span>
                       </div>
                       <div className="flex items-center justify-between h-10 bg-slate-100 dark:bg-[#091218] rounded-lg border border-slate-200 dark:border-slate-700 px-1">
                         <button
                           type="button"
                           aria-label="Decrease copies"
-                          disabled={effectiveCopies <= (isBulkMode ? 2 : 1)}
-                          onClick={() =>
-                            setCopies((prev) => Math.max(isBulkMode ? 2 : 1, prev - 1))
-                          }
+                          disabled={directCopies <= 1}
+                          onClick={() => setCopies((prev) => Math.max(1, prev - 1))}
                           className="w-8 h-8 rounded-md bg-white dark:bg-[#0e1820] border border-slate-200/80 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-200 disabled:opacity-35 cursor-pointer"
                         >
                           <Minus className="w-3.5 h-3.5" />
@@ -921,18 +925,17 @@ export const UploadPreFlightView: React.FC<UploadPreFlightViewProps> = ({
                             type="text"
                             inputMode="numeric"
                             pattern="[0-9]*"
-                            aria-label="Number of copies"
-                            value={effectiveCopies}
+                            aria-label="Direct print copies"
+                            value={directCopies}
                             onChange={(e) => {
                               const digits = e.target.value.replace(/[^0-9]/g, '');
                               const parsed = parseInt(digits, 10);
-                              const minVal = isBulkMode ? 2 : 1;
-                              setCopies(isNaN(parsed) ? minVal : Math.max(minVal, Math.min(999, parsed)));
+                              setCopies(isNaN(parsed) ? 1 : Math.max(1, Math.min(999, parsed)));
                             }}
                             className="w-11 text-center text-sm font-extrabold text-slate-900 dark:text-white bg-transparent focus:outline-hidden tabular-nums"
                           />
                           <span className="text-xs text-slate-500 dark:text-slate-400">
-                            {effectiveCopies === 1 ? 'copy' : 'copies'}
+                            {directCopies === 1 ? 'print' : 'prints'}
                           </span>
                         </div>
                         <button
@@ -946,10 +949,10 @@ export const UploadPreFlightView: React.FC<UploadPreFlightViewProps> = ({
                       </div>
                     </div>
 
-                    {/* Bulk Xerox Order Mode Toggle */}
+                    {/* Additional Bulk Xerox Mode Toggle */}
                     {canUseBulk && (
                       <div
-                        className={`p-3 rounded-lg border transition-colors space-y-2 ${
+                        className={`p-3 rounded-lg border transition-colors space-y-2.5 ${
                           isBulkMode
                             ? 'bg-teal-50/70 dark:bg-teal-950/35 border-teal-300 dark:border-teal-700/80'
                             : 'bg-slate-50 dark:bg-[#091218] border-slate-200 dark:border-slate-800'
@@ -960,10 +963,10 @@ export const UploadPreFlightView: React.FC<UploadPreFlightViewProps> = ({
                             <Layers className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
                             <div className="min-w-0">
                               <div className="text-xs font-bold text-slate-900 dark:text-white leading-tight">
-                                Bulk Xerox Mode
+                                Add Bulk Xerox Copies
                               </div>
                               <div className="text-[10px] text-slate-500 dark:text-slate-400 tabular-nums">
-                                ₹{shop.bulkPhotocopyPrice}/pg up to 10 pgs/copy
+                                Extra copies at {formatUnitRate(liveEstimate.bulkRate)}/pg (up to 10 pgs/copy)
                               </div>
                             </div>
                           </div>
@@ -994,52 +997,111 @@ export const UploadPreFlightView: React.FC<UploadPreFlightViewProps> = ({
                         </div>
 
                         {isBulkMode && (
-                          <div className="flex items-center gap-1.5 flex-wrap pt-1">
-                            {[5, 10, 20, 50].map((preset) => (
+                          <div className="space-y-2 pt-1">
+                            <div className="flex items-center justify-between h-9 bg-white dark:bg-[#0e1820] rounded-md border border-teal-200 dark:border-teal-800/80 px-1">
                               <button
-                                key={preset}
                                 type="button"
-                                onClick={() => setCopies(preset)}
-                                className={`px-2 py-1 rounded text-[10px] font-bold border cursor-pointer tabular-nums ${
-                                  effectiveCopies === preset
-                                    ? 'bg-teal-600 dark:bg-teal-400 text-white dark:text-slate-950 border-teal-600 dark:border-teal-400'
-                                    : 'bg-white dark:bg-[#0e1820] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                                }`}
+                                aria-label="Decrease bulk xerox copies"
+                                disabled={activeBulkCopies <= 1}
+                                onClick={() => setBulkCopies((prev) => Math.max(1, prev - 1))}
+                                className="w-7 h-7 rounded bg-slate-50 dark:bg-[#091218] border border-slate-200/80 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-200 disabled:opacity-35 cursor-pointer"
                               >
-                                {preset}×
+                                <Minus className="w-3 h-3" />
                               </button>
-                            ))}
+                              <div className="flex items-center gap-1.5 text-xs tabular-nums">
+                                <span className="font-extrabold text-teal-700 dark:text-teal-300">
+                                  +{activeBulkCopies}
+                                </span>
+                                <span className="text-slate-500 dark:text-slate-400">
+                                  bulk {activeBulkCopies === 1 ? 'copy' : 'copies'}
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                aria-label="Increase bulk xerox copies"
+                                onClick={() => setBulkCopies((prev) => Math.min(500, prev + 1))}
+                                className="w-7 h-7 rounded bg-slate-50 dark:bg-[#091218] border border-slate-200/80 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-200 cursor-pointer"
+                              >
+                                <Plus className="w-3 h-3" />
+                              </button>
+                            </div>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              {[2, 5, 10, 20].map((preset) => (
+                                <button
+                                  key={preset}
+                                  type="button"
+                                  onClick={() => setBulkCopies(preset)}
+                                  className={`px-2 py-1 rounded text-[10px] font-bold border cursor-pointer tabular-nums ${
+                                    activeBulkCopies === preset
+                                      ? 'bg-teal-600 dark:bg-teal-400 text-white dark:text-slate-950 border-teal-600 dark:border-teal-400'
+                                      : 'bg-white dark:bg-[#0e1820] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                                  }`}
+                                >
+                                  +{preset} bulk
+                                </button>
+                              ))}
+                            </div>
+                            <div className="text-[11px] font-semibold text-teal-800 dark:text-teal-300 tabular-nums">
+                              Total: {totalCopies} copies ({directCopies} print + {activeBulkCopies} bulk xerox)
+                            </div>
                           </div>
                         )}
                       </div>
                     )}
 
-                    {/* Final Breakdown */}
+                    {/* Final Breakdown (Exact Decimals) */}
                     <div className="p-3 rounded-lg bg-slate-50 dark:bg-[#091218] border border-slate-200/80 dark:border-slate-800 space-y-1.5 text-xs tabular-nums">
                       <div className="flex justify-between text-slate-600 dark:text-slate-300">
-                        <span>Print subtotal</span>
+                        <span>Direct print ({directCopies}×)</span>
                         <span className="font-semibold text-slate-900 dark:text-white">
-                          {formatRupees(liveEstimate.standardTotal)}
+                          {formatRupees(liveEstimate.directPrintCost)}
                         </span>
                       </div>
-                      {liveEstimate.bulkDiscount > 0 && (
-                        <div className="flex justify-between text-teal-700 dark:text-teal-400">
-                          <span>Bulk savings</span>
-                          <span className="font-semibold">
-                            −{formatRupees(liveEstimate.bulkDiscount)}
-                          </span>
-                        </div>
+                      {activeBulkCopies > 0 && (
+                        <>
+                          <div className="flex justify-between text-slate-600 dark:text-slate-300">
+                            <span>Bulk xerox ({activeBulkCopies}×)</span>
+                            <span className="font-semibold text-slate-900 dark:text-white">
+                              {formatRupees(liveEstimate.bulkPrintCost)}
+                            </span>
+                          </div>
+                          {liveEstimate.bulkDiscount > 0 && (
+                            <div className="flex justify-between text-emerald-700 dark:text-emerald-400 font-semibold">
+                              <span>Saved on bulk ({activeBulkCopies}×)</span>
+                              <span>−{formatRupees(liveEstimate.bulkDiscount)}</span>
+                            </div>
+                          )}
+                        </>
                       )}
-                      {liveEstimate.bindingFee > 0 && (
+                      {liveEstimate.bindingFee > 0 ? (
                         <div className="flex justify-between text-slate-600 dark:text-slate-300">
-                          <span>Binding ({effectiveCopies}×)</span>
+                          <span>
+                            {preferences.binding === 'staple' ? 'Corner staple' : 'Spiral binding'} ({totalCopies}×)
+                          </span>
                           <span className="font-semibold text-slate-900 dark:text-white">
                             +{formatRupees(liveEstimate.bindingFee)}
                           </span>
                         </div>
+                      ) : (preferences.binding === 'staple' || preferences.binding === 'spiral') && printablePageCount <= 1 ? (
+                        <div className="flex justify-between text-emerald-700 dark:text-emerald-400">
+                          <span>{preferences.binding === 'staple' ? 'Corner staple' : 'Spiral binding'}</span>
+                          <span className="font-semibold">Waived (1 page)</span>
+                        </div>
+                      ) : null}
+                      {liveEstimate.privacyCoverFee > 0 && (
+                        <div className="flex justify-between text-teal-700 dark:text-teal-300">
+                          <span>Privacy cover &amp; OTP</span>
+                          <span className="font-semibold">+{formatRupees(liveEstimate.privacyCoverFee)}</span>
+                        </div>
                       )}
                       <div className="pt-2 mt-1 border-t border-slate-200 dark:border-slate-700/80 flex items-baseline justify-between">
-                        <span className="font-bold text-slate-900 dark:text-white">Final Total</span>
+                        <div>
+                          <span className="font-bold text-slate-900 dark:text-white block">Final Total</span>
+                          <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                            {totalCopies} {totalCopies === 1 ? 'copy' : 'copies'}
+                            {activeBulkCopies > 0 ? ` (${directCopies} print + ${activeBulkCopies} bulk)` : ''}
+                          </span>
+                        </div>
                         <span
                           data-testid="upload-final-total"
                           className="text-xl font-extrabold text-teal-700 dark:text-teal-400 leading-none"
@@ -1532,7 +1594,7 @@ export const UploadPreFlightView: React.FC<UploadPreFlightViewProps> = ({
                       Enable Bulk Xerox Mode?
                     </h3>
                     <p className="text-sm text-slate-600 dark:text-slate-300 mt-1.5 leading-relaxed">
-                      Extra copies beyond the first master print will be <span className="font-semibold text-slate-900 dark:text-white">xeroxed in black and white</span> at the subsidized rate of ₹{shop.bulkPhotocopyPrice}/page (up to 10 pages per copy).
+                      Your <span className="font-semibold text-slate-900 dark:text-white">{directCopies} direct {directCopies === 1 ? 'print' : 'prints'}</span> stay at the standard base rate. Any <span className="font-semibold text-slate-900 dark:text-white">additional bulk copies</span> you add will be xeroxed in black and white at {formatUnitRate(liveEstimate.bulkRate)}/page (up to 10 pages per copy).
                     </p>
                   </div>
                 </div>
@@ -1548,12 +1610,12 @@ export const UploadPreFlightView: React.FC<UploadPreFlightViewProps> = ({
                     type="button"
                     onClick={() => {
                       setIsBulkMode(true);
-                      setCopies((prev) => Math.max(2, prev));
+                      setBulkCopies((prev) => Math.max(1, prev));
                       setShowBulkConfirmModal(false);
                     }}
                     className="px-4 py-2 rounded-md bg-teal-600 hover:bg-teal-700 dark:bg-teal-400 dark:hover:bg-teal-300 text-white dark:text-slate-950 text-xs font-bold cursor-pointer"
                   >
-                    Enable Bulk
+                    Add Bulk Copies
                   </button>
                 </div>
               </div>

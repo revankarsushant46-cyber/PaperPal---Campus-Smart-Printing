@@ -63,7 +63,7 @@ export async function saveUserProfile(uid: string, profile: UserProfile): Promis
     const baseData: Record<string, unknown> = {
       uid: safeId(uid, uid),
       name: clampStr(profile.name, 120, 'Student'),
-      email: clampStr(profile.email, 180, 'student@campus.edu'),
+      email: clampStr(profile.email, 180, ''),
       phone: clampStr(profile.phone, 40),
       rollNumber: clampStr(profile.rollNumber, 60),
       hostelRoom: clampStr(profile.hostelRoom, 240),
@@ -255,6 +255,59 @@ export async function createShopInFirestore(uid: string, shop: Shop): Promise<vo
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function deleteShopFromFirestore(shopId: string): Promise<void> {
+  const path = `shops/${shopId}`;
+  try {
+    await deleteDoc(doc(db, 'shops', shopId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+/**
+ * Guarded one-time seed for real RVCE-area print shops into the public Firestore catalog.
+ * Only writes when the catalog is completely empty and caller is verified.
+ */
+export async function seedRvceShopsToFirestore(
+  ownerUid: string,
+  rvceShops: Shop[]
+): Promise<number> {
+  try {
+    const existingSnap = await getDocs(query(collection(db, 'shops'), limit(1)));
+    if (!existingSnap.empty) return 0;
+    const toSeed = rvceShops.slice(0, 8);
+    let count = 0;
+    for (const shop of toSeed) {
+      await createShopInFirestore(ownerUid, shop);
+      count += 1;
+    }
+    return count;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'shops');
+  }
+}
+
+/**
+ * Deletes all user-owned Firestore data (saved preferences, owned shop if any, and user profile doc).
+ */
+export async function deleteUserAccountData(
+  uid: string,
+  registeredShopId?: string
+): Promise<void> {
+  try {
+    const presetsSnap = await getDocs(query(collection(db, 'users', uid, 'savedPreferences'), limit(50)));
+    for (const presetDoc of presetsSnap.docs) {
+      await deleteDoc(doc(db, 'users', uid, 'savedPreferences', presetDoc.id));
+    }
+    if (registeredShopId) {
+      await deleteDoc(doc(db, 'shops', safeId(registeredShopId, registeredShopId))).catch(() => {});
+    }
+    await deleteDoc(doc(db, 'users', uid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `users/${uid}`);
   }
 }
 

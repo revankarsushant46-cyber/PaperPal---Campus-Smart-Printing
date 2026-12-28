@@ -5,7 +5,7 @@ import { PostOrderRatingModal } from './PostOrderRatingModal';
 import { QuickCommerceLiveTrackingView } from './QuickCommerceLiveTrackingView';
 import { AddressAutocompleteInput } from './AddressAutocompleteInput';
 import { calculateLeaveTimeInfo } from '../utils/documentPreviewModel';
-import { calculatePrintEstimate } from '../utils/pricing';
+import { calculatePrintEstimate, formatRupees, formatUnitRate, PRIVACY_COVER_FEE } from '../utils/pricing';
 import { formatPreferenceSummary, getAdditionalFeeLabel } from '../utils/printOptions';
 import {
   ShieldCheck,
@@ -38,6 +38,8 @@ interface PaymentViewProps {
   preferences: PrintPreferences;
   userAddress?: string;
   userCoords?: GeoCoords;
+  userName?: string;
+  userEmail?: string;
   isDarkMode?: boolean;
   onOrderCreated: (order: Order, navigateToTracking?: boolean) => void;
   onBack: () => void;
@@ -80,6 +82,8 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
   preferences,
   userAddress = 'Hostel Quad 4, Room 218',
   userCoords,
+  userName = 'Student',
+  userEmail = '',
   isDarkMode = false,
   onOrderCreated,
   onBack,
@@ -100,10 +104,11 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
   const [isDispatching, setIsDispatching] = useState(false);
   const [copiedOtp, setCopiedOtp] = useState(false);
 
+  const [directCopies, setDirectCopies] = useState<number>(() => Math.max(1, preferences.copies || 1));
   const [isBulkMode, setIsBulkMode] = useState<boolean>(preferences.isBulkMode);
   const [isSensitive, setIsSensitive] = useState<boolean>(preferences.isSensitive);
   const [xeroxCopies, setXeroxCopies] = useState<number>(
-    preferences.isBulkMode && preferences.copies > 1 ? preferences.copies - 1 : 4
+    preferences.isBulkMode && (preferences.bulkCopies ?? 0) > 0 ? Math.max(1, preferences.bulkCopies!) : 2
   );
 
   // Delivery address & Google Maps coordinates for Quick Commerce post-payment flow
@@ -155,47 +160,31 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
     return () => window.clearInterval(timer);
   }, [postPayStep, activeOrder?.status]);
 
-  // Print pricing calculations (NO delivery fee on pre-payment checkout!)
-  const maxBulkPagesPerCopy = 10;
-  const isPageExceeded = doc.pageCount > maxBulkPagesPerCopy;
-  const bulkPagesPerCopy = Math.min(doc.pageCount, maxBulkPagesPerCopy);
-  const excessPagesPerCopy = Math.max(0, doc.pageCount - maxBulkPagesPerCopy);
-  const effectiveCopies = isBulkMode ? 1 + xeroxCopies : preferences.copies;
-
+  // Unified print pricing calculations (NO rounding; single source of truth via pricing.ts)
   const isSpecialtyPrint =
     preferences.printType === 'photo' || preferences.printType === 'poster';
-  const specialtyEstimate = isSpecialtyPrint
-    ? calculatePrintEstimate(shop, { ...preferences, isBulkMode: false })
-    : null;
+  const maxBulkPagesPerCopy = 10;
+  const isPageExceeded = doc.pageCount > maxBulkPagesPerCopy;
+  const excessPagesPerCopy = Math.max(0, doc.pageCount - maxBulkPagesPerCopy);
+  const activeBulkCopies = !isSpecialtyPrint && isBulkMode ? Math.max(1, xeroxCopies) : 0;
 
-  const singleCopyPrice =
-    preferences.printType === 'color' || preferences.printType === 'photo'
-      ? shop.pricePerPageColor
-      : shop.pricePerPageBw;
-  const bulkPhotocopyRate = shop.bulkPhotocopyPrice;
-  const standardTotal = specialtyEstimate
-    ? specialtyEstimate.standardTotal
-    : singleCopyPrice * doc.pageCount * effectiveCopies;
+  const estimate = calculatePrintEstimate(shop, {
+    ...preferences,
+    pageCount: Math.max(1, doc.pageCount || preferences.pageCount || 1),
+    copies: isSpecialtyPrint ? Math.max(1, preferences.copies || 1) : directCopies,
+    bulkCopies: activeBulkCopies,
+    isBulkMode: activeBulkCopies > 0,
+    isSensitive,
+  });
 
-  let printSubtotal = specialtyEstimate ? specialtyEstimate.printSubtotal : standardTotal;
-  let bulkDiscount = 0;
-
-  if (!isSpecialtyPrint && isBulkMode && xeroxCopies >= 1) {
-    const firstCopyCost = singleCopyPrice * doc.pageCount;
-    const xeroxSubsidizedCost = bulkPhotocopyRate * bulkPagesPerCopy * xeroxCopies;
-    const xeroxOverageCost = singleCopyPrice * excessPagesPerCopy * xeroxCopies;
-    const discountedTotal = firstCopyCost + xeroxSubsidizedCost + xeroxOverageCost;
-    bulkDiscount = Math.max(0, standardTotal - discountedTotal);
-    printSubtotal = discountedTotal;
-  }
-
-  let bindingFee = specialtyEstimate ? specialtyEstimate.bindingFee : 0;
-  if (!isSpecialtyPrint) {
-    if (preferences.binding === 'spiral') bindingFee = 25 * effectiveCopies;
-    if (preferences.binding === 'staple') bindingFee = 2 * effectiveCopies;
-  }
-
-  const printTotalAmount = printSubtotal + bindingFee;
+  const effectiveCopies = estimate.effectiveCopies;
+  const singleCopyPrice = estimate.unitRate;
+  const bulkPhotocopyRate = estimate.bulkRate || shop.bulkPhotocopyPrice;
+  const bulkDiscount = estimate.bulkDiscount;
+  const bindingFee = estimate.bindingFee;
+  const privacyCoverFee = estimate.privacyCoverFee;
+  const printSubtotal = estimate.printSubtotal;
+  const printTotalAmount = estimate.totalPrice;
 
   // All prints in Quick Commerce bundle (deduplicated by order ID)
   const effectiveBundleOrders = useMemo(() => {
@@ -225,18 +214,19 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
         shopId: shop.id,
         shopName: shop.name,
         shopAddress: shop.address,
-        userEmail: 'alex.verma@campus.edu',
-        userName: 'Alex Verma',
+        userEmail: userEmail || 'student@campus.edu',
+        userName: userName || 'Student',
         file: doc,
         preferences: {
           ...preferences,
-          isBulkMode,
+          isBulkMode: activeBulkCopies > 0,
           isSensitive,
           copies: effectiveCopies,
+          bulkCopies: activeBulkCopies,
         },
         deliveryMethod: 'pickup',
         deliveryFee: 0,
-        subtotal: printSubtotal + bindingFee,
+        subtotal: printSubtotal + bindingFee + privacyCoverFee,
         bulkDiscount,
         totalAmount: printTotalAmount,
         status: 'queued',
@@ -988,25 +978,67 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
               </div>
               <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
                 {shop.name} · {formatPreferenceSummary(preferences)}
-                {!isSpecialtyPrint ? ` · ${doc.pageCount} pgs` : ` · ${effectiveCopies} ${effectiveCopies === 1 ? 'copy' : 'copies'}`}
+                {!isSpecialtyPrint ? ` · ${doc.pageCount} ${doc.pageCount === 1 ? 'pg' : 'pgs'}` : ` · ${effectiveCopies} ${effectiveCopies === 1 ? 'copy' : 'copies'}`}
               </div>
             </div>
           </div>
 
-          {/* Bulk Xerox Mode Row (only for B&W / Color document prints) */}
+          {/* Direct Print Copies + Optional Additional Bulk Xerox Copies */}
           {!isSpecialtyPrint && (
           <div className="p-5 sm:p-6 space-y-4">
-            <div className="flex items-start justify-between gap-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50 dark:bg-[#091218] p-3.5 rounded-md border border-slate-200 dark:border-slate-700">
+              <div>
+                <span className="text-xs font-bold text-slate-900 dark:text-white block">
+                  Direct Print Copies
+                </span>
+                <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                  {doc.pageCount} {doc.pageCount === 1 ? 'pg' : 'pgs'} × {formatUnitRate(singleCopyPrice)}/pg base rate
+                </span>
+              </div>
+              <div className="flex items-center gap-1 bg-white dark:bg-[#0e1820] p-1 rounded-md border border-slate-200 dark:border-slate-700 self-start sm:self-auto">
+                <button
+                  type="button"
+                  aria-label="Decrease direct print copies"
+                  onClick={() => setDirectCopies((prev) => Math.max(1, prev - 1))}
+                  disabled={directCopies <= 1}
+                  className="w-8 h-8 rounded-xs flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+                >
+                  <Minus className="w-3.5 h-3.5" />
+                </button>
+                <input
+                  type="number"
+                  min="1"
+                  max="500"
+                  aria-label="Direct print copies"
+                  value={directCopies}
+                  onChange={(e) => {
+                    const parsed = parseInt(e.target.value, 10);
+                    setDirectCopies(isNaN(parsed) ? 1 : Math.max(1, Math.min(500, parsed)));
+                  }}
+                  className="w-12 text-center text-sm font-bold text-slate-900 dark:text-white bg-transparent focus:outline-hidden tabular-nums"
+                />
+                <button
+                  type="button"
+                  aria-label="Increase direct print copies"
+                  onClick={() => setDirectCopies((prev) => Math.min(500, prev + 1))}
+                  className="w-8 h-8 rounded-xs flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-start justify-between gap-4 pt-1">
               <div className="flex items-start gap-3">
                 <div className="w-9 h-9 rounded-md bg-sky-50 dark:bg-sky-950/60 border border-sky-200/80 dark:border-sky-800/70 flex items-center justify-center shrink-0 mt-0.5">
                   <Layers className="w-4 h-4 text-sky-600 dark:text-sky-400" />
                 </div>
                 <div>
                   <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-                    Bulk Xerox Mode (&ldquo;Print 1, Xerox N&rdquo;)
+                    Add Bulk Xerox Copies
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
-                    First copy digital; extra copies at ₹{bulkPhotocopyRate.toFixed(2)}/pg (up to 10 pgs/copy).
+                    Your {directCopies} direct {directCopies === 1 ? 'print stays' : 'prints stay'} at {formatUnitRate(singleCopyPrice)}/pg. Extra bulk copies are {formatUnitRate(bulkPhotocopyRate)}/pg (up to 10 pgs/copy).
                   </p>
                 </div>
               </div>
@@ -1029,18 +1061,20 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                   exit={{ opacity: 0, height: 0 }}
                   className="overflow-hidden space-y-3"
                 >
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50 dark:bg-[#091218] p-3.5 rounded-md border border-slate-200 dark:border-slate-700">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-teal-50/50 dark:bg-teal-950/25 p-3.5 rounded-md border border-teal-200 dark:border-teal-800/70">
                     <div>
                       <span className="text-xs font-bold text-slate-900 dark:text-white block">
-                        Additional Xerox Copies
+                        Additional Bulk (Xerox) Copies
                       </span>
-                      <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                        1 digital + {xeroxCopies} xerox = {effectiveCopies} total prints
+                      <span className="text-xs text-teal-800 dark:text-teal-300 font-semibold tabular-nums">
+                        {directCopies} print + {activeBulkCopies} bulk xerox = {effectiveCopies} total copies
+                        {bulkDiscount > 0 ? ` · Saves ${formatRupees(bulkDiscount)}` : ''}
                       </span>
                     </div>
                     <div className="flex items-center gap-1 bg-white dark:bg-[#0e1820] p-1 rounded-md border border-slate-200 dark:border-slate-700 self-start sm:self-auto">
                       <button
                         type="button"
+                        aria-label="Decrease bulk xerox copies"
                         onClick={() => setXeroxCopies(Math.max(1, xeroxCopies - 1))}
                         disabled={xeroxCopies <= 1}
                         className="w-8 h-8 rounded-xs flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
@@ -1051,6 +1085,7 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                         type="number"
                         min="1"
                         max="500"
+                        aria-label="Additional bulk xerox copies"
                         value={xeroxCopies}
                         onChange={(e) => {
                           const parsed = parseInt(e.target.value, 10);
@@ -1060,6 +1095,7 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                       />
                       <button
                         type="button"
+                        aria-label="Increase bulk xerox copies"
                         onClick={() => setXeroxCopies(xeroxCopies + 1)}
                         className="w-8 h-8 rounded-xs flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                       >
@@ -1077,8 +1113,8 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                     <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                     <span>
                       {isPageExceeded
-                        ? `First 10 pages/copy at ₹${bulkPhotocopyRate.toFixed(2)}/pg; remaining ${excessPagesPerCopy} pages at ₹${singleCopyPrice.toFixed(2)}/pg.`
-                        : `All ${doc.pageCount} pages qualify within the 10-page subsidized cap.`}
+                        ? `First 10 pages/copy at ${formatUnitRate(bulkPhotocopyRate)}/pg; remaining ${excessPagesPerCopy} pages at ${formatUnitRate(singleCopyPrice)}/pg.`
+                        : `All ${doc.pageCount} ${doc.pageCount === 1 ? 'page qualifies' : 'pages qualify'} within the 10-page subsidized cap.`}
                     </span>
                   </div>
                 </motion.div>
@@ -1090,7 +1126,7 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
           {/* Sensitive Document Privacy Row */}
           <div
             className={`p-5 sm:p-6 transition-colors ${
-              isSensitive ? 'bg-teal-950/40 dark:bg-teal-950/50' : ''
+              isSensitive ? 'bg-teal-50/90 dark:bg-teal-950/45' : ''
             }`}
           >
             <div className="flex items-start justify-between gap-4">
@@ -1105,9 +1141,14 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                   <Lock className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-                    Sensitive Document Privacy
-                  </h3>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+                      Sensitive Document Privacy
+                    </h3>
+                    <span className="text-[11px] font-bold text-teal-700 dark:text-teal-300 tabular-nums">
+                      +{formatRupees(PRIVACY_COVER_FEE)} cover fee
+                    </span>
+                  </div>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
                     Blind QR print sealed in a tamper-evident sleeve with 4-digit OTP release for IDs, resumes &amp; transcripts.
                   </p>
@@ -1176,35 +1217,66 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                         ? 'print'
                         : 'prints'
                     }`
-                  : `${shop.name} · ${doc.pageCount} pgs × ${effectiveCopies} ${effectiveCopies === 1 ? 'copy' : 'copies'}`}
+                  : `${shop.name} · ${doc.pageCount} ${doc.pageCount === 1 ? 'pg' : 'pgs'} × ${effectiveCopies} total ${effectiveCopies === 1 ? 'copy' : 'copies'}${
+                      activeBulkCopies > 0
+                        ? ` (${directCopies} print + ${activeBulkCopies} bulk xerox)`
+                        : ` (${directCopies} direct print)`
+                    }`}
               </p>
             </div>
 
             <div className="space-y-2.5 text-sm text-slate-600 dark:text-slate-400 tabular-nums">
-              <div className="flex items-center justify-between">
-                <span>Base print cost</span>
-                <span className="font-semibold text-slate-900 dark:text-white">
-                  ₹{standardTotal.toFixed(2)}
-                </span>
-              </div>
-              {bulkDiscount > 0 && (
-                <div className="flex items-center justify-between text-emerald-700 dark:text-emerald-400 font-semibold">
-                  <span>Bulk xerox savings</span>
-                  <span>-₹{bulkDiscount.toFixed(2)}</span>
-                </div>
-              )}
-              {bindingFee > 0 && (
+              {!isSpecialtyPrint && activeBulkCopies > 0 ? (
+                <>
+                  <div className="flex items-center justify-between">
+                    <span>Direct print ({directCopies} {directCopies === 1 ? 'copy' : 'copies'})</span>
+                    <span className="font-semibold text-slate-900 dark:text-white">
+                      {formatRupees(estimate.directPrintCost)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span>Bulk xerox ({activeBulkCopies} {activeBulkCopies === 1 ? 'copy' : 'copies'})</span>
+                    <span className="font-semibold text-slate-900 dark:text-white">
+                      {formatRupees(estimate.bulkPrintCost)}
+                    </span>
+                  </div>
+                </>
+              ) : (
                 <div className="flex items-center justify-between">
-                  <span>{getAdditionalFeeLabel(preferences)}</span>
+                  <span>
+                    {isSpecialtyPrint ? 'Base print cost' : `Direct print (${directCopies} ${directCopies === 1 ? 'copy' : 'copies'})`}
+                  </span>
                   <span className="font-semibold text-slate-900 dark:text-white">
-                    +₹{bindingFee.toFixed(2)}
+                    {formatRupees(estimate.directPrintCost)}
                   </span>
                 </div>
               )}
-              {isSensitive && (
+              {bulkDiscount > 0 && (
+                <div className="flex items-center justify-between text-emerald-700 dark:text-emerald-400 font-semibold">
+                  <span>Bulk xerox savings ({activeBulkCopies}×)</span>
+                  <span>−{formatRupees(bulkDiscount)}</span>
+                </div>
+              )}
+              {bindingFee > 0 ? (
+                <div className="flex items-center justify-between">
+                  <span>
+                    {getAdditionalFeeLabel(preferences)}
+                    {!isSpecialtyPrint ? ` (${effectiveCopies}× fixed)` : ''}
+                  </span>
+                  <span className="font-semibold text-slate-900 dark:text-white">
+                    +{formatRupees(bindingFee)}
+                  </span>
+                </div>
+              ) : !isSpecialtyPrint && (preferences.binding === 'staple' || preferences.binding === 'spiral') && doc.pageCount <= 1 ? (
+                <div className="flex items-center justify-between text-emerald-700 dark:text-emerald-400">
+                  <span>{getAdditionalFeeLabel(preferences)}</span>
+                  <span className="font-semibold">₹0.00 (1 page)</span>
+                </div>
+              ) : null}
+              {privacyCoverFee > 0 && (
                 <div className="flex items-center justify-between text-teal-700 dark:text-teal-300 font-medium">
-                  <span>Privacy envelope &amp; OTP</span>
-                  <span>Included</span>
+                  <span>Sensitive doc privacy cover &amp; OTP</span>
+                  <span className="font-semibold">+{formatRupees(privacyCoverFee)}</span>
                 </div>
               )}
               <div className="pt-2 flex items-center justify-between text-xs text-slate-400">
@@ -1214,11 +1286,19 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
             </div>
 
             <div className="pt-4 border-t border-slate-200 dark:border-slate-700 flex items-baseline justify-between">
-              <span className="text-sm font-bold text-slate-700 dark:text-slate-300">
-                Total Payable
-              </span>
+              <div>
+                <span className="text-sm font-bold text-slate-700 dark:text-slate-300 block">
+                  Total Payable
+                </span>
+                {!isSpecialtyPrint && (
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                    {effectiveCopies} {effectiveCopies === 1 ? 'copy' : 'copies'}
+                    {activeBulkCopies > 0 ? `: ${directCopies} print + ${activeBulkCopies} bulk` : ''}
+                  </span>
+                )}
+              </div>
               <span className="text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white tabular-nums">
-                ₹{printTotalAmount.toFixed(2)}
+                {formatRupees(printTotalAmount)}
               </span>
             </div>
 
@@ -1236,7 +1316,7 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                   </>
                 ) : (
                   <>
-                    <span>Pay ₹{printTotalAmount.toFixed(2)} via UPI</span>
+                    <span>Pay {formatRupees(printTotalAmount)} via UPI</span>
                     <ArrowRight className="w-4 h-4" />
                   </>
                 )}

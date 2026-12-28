@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   GraduationCap,
@@ -14,6 +14,8 @@ import {
   Loader2,
   AlertCircle,
   CheckCircle2,
+  LogIn,
+  UserPlus,
 } from 'lucide-react';
 import type { UserProfile, PlaceSelection, GeoCoords } from '../types';
 import { OtpVerifyField } from './OtpVerifyField';
@@ -26,13 +28,14 @@ interface StudentSignInPageProps {
   isDarkMode?: boolean;
   showDemoOption?: boolean;
   onTryDemo?: () => void;
-  onGoogleSignIn: () => Promise<UserProfile | null>;
-  onComplete: (profile: UserProfile) => void;
+  onGoogleSignIn: (mode: 'login' | 'signup') => Promise<UserProfile | null>;
+  onComplete: (profile: UserProfile, sessionToken?: string) => void;
   onBackToLanding: () => void;
   onSwitchToShopOS: () => void;
 }
 
 type StudentPhase = 1 | 2;
+type AuthMode = 'login' | 'signup';
 
 export const StudentSignInPage: React.FC<StudentSignInPageProps> = ({
   initialProfile,
@@ -44,10 +47,11 @@ export const StudentSignInPage: React.FC<StudentSignInPageProps> = ({
   onBackToLanding,
   onSwitchToShopOS,
 }) => {
+  const [authMode, setAuthMode] = useState<AuthMode>('signup');
   const [phase, setPhase] = useState<StudentPhase>(1);
   const [direction, setDirection] = useState<1 | -1>(1);
 
-  // Phase 1: Account & OTP Verification
+  // Phase 1: Account & OTP Verification (either email OR phone is enough!)
   const [name, setName] = useState(
     initialProfile?.name && initialProfile.name !== 'Alex Verma' ? initialProfile.name : ''
   );
@@ -66,8 +70,13 @@ export const StudentSignInPage: React.FC<StudentSignInPageProps> = ({
   const [emailToken, setEmailToken] = useState('');
   const [phoneToken, setPhoneToken] = useState('');
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [emailProviderStatus, setEmailProviderStatus] = useState<{
+    hasLiveEmail: boolean;
+    fromEmail?: string;
+    emailProvider?: string;
+  } | null>(null);
 
-  // Phase 2: Delivery Location (Google Maps Autocomplete OR Add Later)
+  // Phase 2: Delivery Location (Create Account only)
   const [deliveryAddress, setDeliveryAddress] = useState(initialProfile?.deliveryAddress || '');
   const [deliveryCoords, setDeliveryCoords] = useState<GeoCoords | undefined>(
     initialProfile?.deliveryCoords
@@ -79,30 +88,101 @@ export const StudentSignInPage: React.FC<StudentSignInPageProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  useEffect(() => {
+    fetch('/api/auth/status')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data) setEmailProviderStatus(data);
+      })
+      .catch(() => {});
+  }, []);
+
+  const hasVerifiedOne = emailVerified || phoneVerified;
+  const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim());
+  const phoneDigits = phone.replace(/[^0-9]/g, '');
+  const phoneValid = phoneDigits.length >= 10;
+
   const goToPhase = (next: StudentPhase) => {
     setDirection(next > phase ? 1 : -1);
     setError(null);
     setPhase(next);
   };
 
+  const handleModeSwitch = (nextMode: AuthMode) => {
+    setAuthMode(nextMode);
+    setPhase(1);
+    setError(null);
+  };
+
+  const handleLoginSubmit = async () => {
+    setError(null);
+    if (!emailValid && !phoneValid) {
+      setError('Enter your registered email address or 10-digit mobile number.');
+      return;
+    }
+    if (!hasVerifiedOne) {
+      setError('Verify either your email address or mobile number to log in.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          role: 'student',
+          email: emailValid ? email.trim().toLowerCase() : undefined,
+          phone: phoneValid ? phone.trim() : undefined,
+          emailToken: emailVerified ? emailToken : undefined,
+          phoneToken: phoneVerified ? phoneToken : undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok || !data.account) {
+        setError(data.message || 'No student account found. Switch to Create Account to sign up.');
+        return;
+      }
+
+      const acct = data.account;
+      onComplete(
+        {
+          name: acct.name,
+          email: acct.email || '',
+          phone: acct.phone || '',
+          rollNumber: '',
+          hostelRoom: acct.deliveryAddress || '',
+          deliveryAddress: acct.deliveryAddress,
+          emailVerified: Boolean(acct.emailVerified),
+          phoneVerified: Boolean(acct.phoneVerified),
+          onboardingComplete: true,
+          hasRegisteredShop: false,
+        },
+        data.sessionToken
+      );
+    } catch {
+      setError('Network error while logging in. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handlePhase1Next = () => {
     setError(null);
+    if (authMode === 'login') {
+      void handleLoginSubmit();
+      return;
+    }
     if (name.trim().length < 2) {
       setError('Enter your full name to continue.');
       return;
     }
-    const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim());
-    const phoneDigits = phone.replace(/[^0-9]/g, '');
-    if (!emailValid) {
-      setError('Enter a valid email address.');
+    if (!emailValid && !phoneValid) {
+      setError('Enter either a valid email address or a 10-digit mobile number.');
       return;
     }
-    if (phoneDigits.length < 10) {
-      setError('Enter a valid 10-digit mobile number.');
-      return;
-    }
-    if (!emailVerified || !phoneVerified) {
-      setError('Verify both your email address and phone number using OTP to continue.');
+    if (!hasVerifiedOne) {
+      setError('Verify at least one contact method (email OR mobile number) to continue.');
       return;
     }
     goToPhase(2);
@@ -112,7 +192,7 @@ export const StudentSignInPage: React.FC<StudentSignInPageProps> = ({
     setError(null);
     setGoogleLoading(true);
     try {
-      const profile = await onGoogleSignIn();
+      const profile = await onGoogleSignIn(authMode);
       if (profile) {
         if (profile.name) setName(profile.name);
         if (profile.email) {
@@ -122,25 +202,66 @@ export const StudentSignInPage: React.FC<StudentSignInPageProps> = ({
         if (profile.phone) {
           setPhone(profile.phone);
         }
+        if (authMode === 'login' && profile.onboardingComplete) {
+          onComplete(profile);
+        }
       }
-    } catch {
-      setError('Google sign-in was cancelled or unavailable. You can verify via OTP below.');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '';
+      if (message.includes('NO_ACCOUNT')) {
+        setError('No account found for this Google login. Switch to Create Account to register.');
+      } else {
+        setError('Google sign-in was cancelled or unavailable. You can verify via email or mobile below.');
+      }
     } finally {
       setGoogleLoading(false);
     }
   };
 
-  const finishRegistration = (skipLocation: boolean) => {
+  const finishRegistration = async (skipLocation: boolean) => {
     setError(null);
     if (!skipLocation && deliveryAddress.trim().length < 4) {
       setError('Search and select a delivery location, or choose "Add Later".');
       return;
     }
+
     setSubmitting(true);
+    let sessionToken: string | undefined;
+
+    // Register manual OTP accounts in the backend registry so future logins require an existing account
+    if (emailToken || phoneToken) {
+      try {
+        const res = await fetch('/api/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            role: 'student',
+            name: name.trim(),
+            email: emailValid ? email.trim().toLowerCase() : undefined,
+            phone: phoneValid ? phone.trim() : undefined,
+            emailToken: emailVerified ? emailToken : undefined,
+            phoneToken: phoneVerified ? phoneToken : undefined,
+            deliveryAddress: skipLocation ? undefined : deliveryAddress.trim(),
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          setError(data.message || 'Could not create account.');
+          setSubmitting(false);
+          return;
+        }
+        sessionToken = data.sessionToken;
+      } catch {
+        setError('Network error while creating your account.');
+        setSubmitting(false);
+        return;
+      }
+    }
+
     const finalProfile: UserProfile = {
       name: name.trim(),
-      email: email.trim().toLowerCase(),
-      phone: phone.trim(),
+      email: emailValid ? email.trim().toLowerCase() : '',
+      phone: phoneValid ? phone.trim() : '',
       rollNumber: initialProfile?.rollNumber || '',
       hostelRoom: skipLocation ? '' : deliveryAddress.trim(),
       deliveryAddress: skipLocation ? undefined : deliveryAddress.trim(),
@@ -153,18 +274,8 @@ export const StudentSignInPage: React.FC<StudentSignInPageProps> = ({
       registeredShopId: initialProfile?.registeredShopId,
     };
 
-    // Store receipt metadata safely in sessionStorage (no secrets)
-    try {
-      if (emailToken) sessionStorage.setItem('paperpal_email_verified', '1');
-      if (phoneToken) sessionStorage.setItem('paperpal_phone_verified', '1');
-    } catch {
-      // ignore storage restrictions
-    }
-
-    window.setTimeout(() => {
-      setSubmitting(false);
-      onComplete(finalProfile);
-    }, 350);
+    setSubmitting(false);
+    onComplete(finalProfile, sessionToken);
   };
 
   const slideVariants = {
@@ -177,17 +288,25 @@ export const StudentSignInPage: React.FC<StudentSignInPageProps> = ({
     phase === 1
       ? {
           image: origamiStudentPortal,
-          eyebrow: 'Step 1 of 2 · Student Verification',
-          title: 'Your campus print desk, one account away.',
+          eyebrow:
+            authMode === 'login'
+              ? 'Student Portal · Existing Account Login'
+              : 'Step 1 of 2 · Student Verification',
+          title:
+            authMode === 'login'
+              ? 'Welcome back to your print desk.'
+              : 'Your campus print desk, one account away.',
           description:
-            'Sign in with verified email and mobile OTP to sync presets, track live hostel deliveries, and collect from zero-wait racks.',
+            authMode === 'login'
+              ? 'Log in using the email address or mobile number registered to your account.'
+              : 'Create your student account by verifying either your email address OR mobile number — no need to verify both.',
         }
       : {
           image: origamiPrintShop,
           eyebrow: 'Step 2 of 2 · Delivery Location',
           title: 'Pin where we drop your pages.',
           description:
-            'Add your hostel, department, or apartment and verify the pin directly in Google Maps — or skip for now and set it during checkout.',
+            'Add your hostel, department, or RVCE-area address and verify the pin in Google Maps — or skip for now and set it during checkout.',
         };
 
   return (
@@ -202,7 +321,7 @@ export const StudentSignInPage: React.FC<StudentSignInPageProps> = ({
         <div className="lg:col-span-5 xl:col-span-6 relative overflow-hidden bg-[#0a1d24] flex flex-col justify-between p-6 sm:p-10 lg:p-12 min-h-[280px] lg:min-h-screen">
           <AnimatePresence mode="wait">
             <motion.img
-              key={`student-art-${phase}`}
+              key={`student-art-${phase}-${authMode}`}
               src={activeArt.image}
               alt="Origami student workspace sculpture"
               initial={{ opacity: 0, scale: 1.04 }}
@@ -237,7 +356,7 @@ export const StudentSignInPage: React.FC<StudentSignInPageProps> = ({
           <div className="relative z-10 space-y-6 mt-8">
             <AnimatePresence mode="wait">
               <motion.div
-                key={`student-copy-${phase}`}
+                key={`student-copy-${phase}-${authMode}`}
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -10 }}
@@ -260,83 +379,119 @@ export const StudentSignInPage: React.FC<StudentSignInPageProps> = ({
             </AnimatePresence>
 
             {/* Step Indicator */}
-            <div className="flex items-center gap-2">
-              {([1, 2] as StudentPhase[]).map((n) => (
-                <div
-                  key={n}
-                  className={`h-1.5 rounded-full transition-all duration-300 ${
-                    n === phase ? 'w-10 bg-cyan-300' : n < phase ? 'w-6 bg-teal-400' : 'w-5 bg-white/30'
-                  }`}
-                />
-              ))}
-            </div>
+            {authMode === 'signup' && (
+              <div className="flex items-center gap-2">
+                {([1, 2] as StudentPhase[]).map((n) => (
+                  <div
+                    key={n}
+                    className={`h-1.5 rounded-full transition-all duration-300 ${
+                      n === phase ? 'w-10 bg-cyan-300' : n < phase ? 'w-6 bg-teal-400' : 'w-5 bg-white/30'
+                    }`}
+                  />
+                ))}
+              </div>
+            )}
 
             <div className="pt-3 border-t border-white/15 flex items-center justify-between text-xs text-slate-200">
               <span className="inline-flex items-center gap-1.5">
                 <ShieldCheck className="w-3.5 h-3.5 text-cyan-300" />
-                <span>Verified OTP Onboarding</span>
+                <span>
+                  {emailProviderStatus?.hasLiveEmail
+                    ? `Codes sent from ${emailProviderStatus.fromEmail}`
+                    : 'Verify Email OR Mobile'}
+                </span>
               </span>
               <button
                 type="button"
                 onClick={onSwitchToShopOS}
                 className="font-semibold text-cyan-200 hover:text-white underline-offset-4 hover:underline cursor-pointer"
               >
-                Register a Print Shop →
+                Shop Owner Portal →
               </button>
             </div>
           </div>
         </div>
 
-        {/* RIGHT PARTITION: Full-Height 2-Phase Sign-In & Location Setup */}
+        {/* RIGHT PARTITION: Full-Height Login / Create Account Panel */}
         <div className="lg:col-span-7 xl:col-span-6 p-6 sm:p-10 lg:p-14 flex flex-col justify-between bg-white dark:bg-[#0d171f]">
-          {/* Stepper Header */}
-          <div className="max-w-md w-full mx-auto flex items-center justify-between pb-5 mb-6 border-b border-slate-100 dark:border-slate-800">
-            <div className="flex items-center gap-2.5">
-              {([
-                { num: 1 as StudentPhase, label: 'Account & OTP' },
-                { num: 2 as StudentPhase, label: 'Location' },
-              ]).map((s, idx) => {
-                const active = phase === s.num;
-                const done = phase > s.num;
-                return (
-                  <React.Fragment key={s.num}>
-                    <div
-                      className={`inline-flex items-center gap-1.5 text-xs font-bold ${
-                        active
-                          ? 'text-cyan-700 dark:text-cyan-300'
-                          : done
-                          ? 'text-teal-600 dark:text-teal-400'
-                          : 'text-slate-400 dark:text-slate-600'
-                      }`}
-                    >
-                      <span
-                        className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-extrabold border ${
-                          active
-                            ? 'bg-cyan-500 border-cyan-500 text-white'
-                            : done
-                            ? 'bg-teal-600 border-teal-600 text-white'
-                            : 'border-slate-300 dark:border-slate-700'
-                        }`}
-                      >
-                        {done ? <Check className="w-3 h-3 stroke-[3]" /> : s.num}
-                      </span>
-                      <span>{s.label}</span>
-                    </div>
-                    {idx === 0 && (
-                      <div
-                        className={`w-8 h-px ${
-                          phase > 1 ? 'bg-teal-500' : 'bg-slate-200 dark:bg-slate-800'
-                        }`}
-                      />
-                    )}
-                  </React.Fragment>
-                );
-              })}
+          {/* Mode Switcher + Stepper Header */}
+          <div className="max-w-md w-full mx-auto space-y-4 pb-5 mb-5 border-b border-slate-100 dark:border-slate-800">
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-slate-100 dark:bg-[#091218] border border-slate-200 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => handleModeSwitch('login')}
+                className={`py-2 px-3 rounded-md text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  authMode === 'login'
+                    ? 'bg-white dark:bg-teal-500 text-teal-700 dark:text-slate-950 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                <span>Log In</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleModeSwitch('signup')}
+                className={`py-2 px-3 rounded-md text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  authMode === 'signup'
+                    ? 'bg-white dark:bg-teal-500 text-teal-700 dark:text-slate-950 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+                <span>Create Account</span>
+              </button>
             </div>
 
-            <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-              Student Portal
-            </span>
+            {authMode === 'signup' && (
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  {([
+                    { num: 1 as StudentPhase, label: 'Account & Verify' },
+                    { num: 2 as StudentPhase, label: 'Location' },
+                  ]).map((s, idx) => {
+                    const active = phase === s.num;
+                    const done = phase > s.num;
+                    return (
+                      <React.Fragment key={s.num}>
+                        <div
+                          className={`inline-flex items-center gap-1.5 text-xs font-bold ${
+                            active
+                              ? 'text-cyan-700 dark:text-cyan-300'
+                              : done
+                              ? 'text-teal-600 dark:text-teal-400'
+                              : 'text-slate-400 dark:text-slate-600'
+                          }`}
+                        >
+                          <span
+                            className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-extrabold border ${
+                              active
+                                ? 'bg-cyan-500 border-cyan-500 text-white'
+                                : done
+                                ? 'bg-teal-600 border-teal-600 text-white'
+                                : 'border-slate-300 dark:border-slate-700'
+                            }`}
+                          >
+                            {done ? <Check className="w-3 h-3 stroke-[3]" /> : s.num}
+                          </span>
+                          <span>{s.label}</span>
+                        </div>
+                        {idx === 0 && (
+                          <div
+                            className={`w-8 h-px ${
+                              phase > 1 ? 'bg-teal-500' : 'bg-slate-200 dark:bg-slate-800'
+                            }`}
+                          />
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
+                </div>
+                <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+                  Student Portal
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Animated Phase Body */}
@@ -344,7 +499,7 @@ export const StudentSignInPage: React.FC<StudentSignInPageProps> = ({
             <AnimatePresence mode="wait" custom={direction}>
               {phase === 1 ? (
                 <motion.div
-                  key="student-phase-1"
+                  key={`student-phase-1-${authMode}`}
                   custom={direction}
                   variants={slideVariants}
                   initial="enter"
@@ -355,10 +510,12 @@ export const StudentSignInPage: React.FC<StudentSignInPageProps> = ({
                 >
                   <div>
                     <h2 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-                      Create or Sign In
+                      {authMode === 'login' ? 'Log In to Your Account' : 'Create Student Account'}
                     </h2>
                     <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-                      Enter your name, email, and mobile number with OTP verification.
+                      {authMode === 'login'
+                        ? 'Only existing accounts can log in. Verify either your email or mobile number.'
+                        : 'Verify either your email OR your mobile number — both are optional as long as one is verified.'}
                     </p>
                   </div>
 
@@ -375,7 +532,9 @@ export const StudentSignInPage: React.FC<StudentSignInPageProps> = ({
                       ) : (
                         <Sparkles className="w-4 h-4 text-teal-600 dark:text-cyan-400" />
                       )}
-                      <span>Continue with Google</span>
+                      <span>
+                        {authMode === 'login' ? 'Log In with Google' : 'Sign Up with Google'}
+                      </span>
                     </button>
 
                     {showDemoOption && onTryDemo && (
@@ -392,42 +551,49 @@ export const StudentSignInPage: React.FC<StudentSignInPageProps> = ({
 
                   <div className="flex items-center gap-3 text-[11px] text-slate-400 uppercase tracking-wider">
                     <div className="flex-1 h-px bg-slate-200 dark:bg-slate-800" />
-                    <span>or verify manually</span>
+                    <span>verify email or mobile</span>
                     <div className="flex-1 h-px bg-slate-200 dark:bg-slate-800" />
                   </div>
 
-                  {/* Full Name */}
-                  <div>
-                    <label
-                      htmlFor="student-name"
-                      className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1"
-                    >
-                      Full Name
-                    </label>
-                    <div className="relative">
-                      <User className="w-4 h-4 text-teal-600 dark:text-teal-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      <input
-                        id="student-name"
-                        type="text"
-                        value={name}
-                        onChange={(e) => {
-                          setName(e.target.value);
-                          setError(null);
-                        }}
-                        placeholder="e.g. Rohan Kulkarni"
-                        className="w-full text-sm font-medium bg-slate-50 dark:bg-[#091218] text-slate-900 dark:text-white pl-9 pr-3 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 focus:outline-hidden focus:border-cyan-500 transition-colors"
-                      />
+                  {/* Full Name (Create Account only) */}
+                  {authMode === 'signup' && (
+                    <div>
+                      <label
+                        htmlFor="student-name"
+                        className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1"
+                      >
+                        Full Name
+                      </label>
+                      <div className="relative">
+                        <User className="w-4 h-4 text-teal-600 dark:text-teal-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          id="student-name"
+                          type="text"
+                          value={name}
+                          onChange={(e) => {
+                            setName(e.target.value);
+                            setError(null);
+                          }}
+                          placeholder="e.g. Rohan Kulkarni"
+                          className="w-full text-sm font-medium bg-slate-50 dark:bg-[#091218] text-slate-900 dark:text-white pl-9 pr-3 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 focus:outline-hidden focus:border-cyan-500 transition-colors"
+                        />
+                      </div>
                     </div>
-                  </div>
+                  )}
 
-                  {/* Email + OTP */}
+                  {/* Email + OTP (Optional if phone is verified) */}
                   <div>
-                    <label
-                      htmlFor="student-email"
-                      className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1"
-                    >
-                      Email Address
-                    </label>
+                    <div className="flex items-center justify-between mb-1">
+                      <label
+                        htmlFor="student-email"
+                        className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300"
+                      >
+                        Email Address
+                      </label>
+                      <span className="text-[10px] font-semibold text-slate-400">
+                        {phoneVerified ? 'Optional (mobile verified)' : 'Verify email OR mobile'}
+                      </span>
+                    </div>
                     <div className="relative">
                       <Mail className="w-4 h-4 text-sky-600 dark:text-sky-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
@@ -440,7 +606,7 @@ export const StudentSignInPage: React.FC<StudentSignInPageProps> = ({
                           setEmailToken('');
                           setError(null);
                         }}
-                        placeholder="you@college.edu"
+                        placeholder="you@rvce.edu.in"
                         className="w-full text-sm font-medium bg-slate-50 dark:bg-[#091218] text-slate-900 dark:text-white pl-9 pr-3 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 focus:outline-hidden focus:border-cyan-500 transition-colors"
                       />
                     </div>
@@ -457,14 +623,19 @@ export const StudentSignInPage: React.FC<StudentSignInPageProps> = ({
                     />
                   </div>
 
-                  {/* Phone + OTP */}
+                  {/* Phone + OTP (Optional if email is verified) */}
                   <div>
-                    <label
-                      htmlFor="student-phone"
-                      className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1"
-                    >
-                      Phone Number
-                    </label>
+                    <div className="flex items-center justify-between mb-1">
+                      <label
+                        htmlFor="student-phone"
+                        className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300"
+                      >
+                        Mobile Number
+                      </label>
+                      <span className="text-[10px] font-semibold text-slate-400">
+                        {emailVerified ? 'Optional (email verified)' : 'Verify mobile OR email'}
+                      </span>
+                    </div>
                     <div className="relative">
                       <Phone className="w-4 h-4 text-teal-600 dark:text-teal-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
@@ -514,7 +685,7 @@ export const StudentSignInPage: React.FC<StudentSignInPageProps> = ({
                       Add Delivery Location
                     </h2>
                     <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-                      Save your default hostel, library, or street address for faster quick-commerce drops. You can always skip and add it later.
+                      Save your default hostel, department, or street address near RVCE for faster drops. You can always skip and add it later.
                     </p>
                   </div>
 
@@ -536,16 +707,27 @@ export const StudentSignInPage: React.FC<StudentSignInPageProps> = ({
                     showMiniMap
                     isDarkMode={isDarkMode}
                     autoFocus
-                    placeholder="Type hostel, campus building, or street address..."
+                    placeholder="Type hostel, RVCE department, or street address..."
                   />
                 </motion.div>
               )}
             </AnimatePresence>
 
             {error && (
-              <div className="mt-4 flex items-center gap-2 px-3 py-2 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/70 text-xs font-medium text-rose-700 dark:text-rose-200">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{error}</span>
+              <div className="mt-4 flex flex-col gap-2 px-3 py-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/70 text-xs font-medium text-rose-700 dark:text-rose-200">
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{error}</span>
+                </div>
+                {authMode === 'login' && error.toLowerCase().includes('no ') && (
+                  <button
+                    type="button"
+                    onClick={() => handleModeSwitch('signup')}
+                    className="self-start text-[11px] font-bold text-rose-800 dark:text-rose-100 underline underline-offset-2 cursor-pointer"
+                  >
+                    Switch to Create Account →
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -555,11 +737,23 @@ export const StudentSignInPage: React.FC<StudentSignInPageProps> = ({
             {phase === 1 ? (
               <button
                 type="button"
+                disabled={submitting}
                 onClick={handlePhase1Next}
-                className="w-full py-3 px-5 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-cyan-400 dark:hover:bg-cyan-300 text-white dark:text-slate-950 font-bold text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                className="w-full py-3 px-5 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-cyan-400 dark:hover:bg-cyan-300 text-white dark:text-slate-950 font-bold text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-50"
               >
-                <span>Next · Add Location</span>
-                <ArrowRight className="w-4 h-4" />
+                {submitting ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : authMode === 'login' ? (
+                  <>
+                    <span>Log In to Student Portal</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </>
+                ) : (
+                  <>
+                    <span>Next · Add Location</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </>
+                )}
               </button>
             ) : (
               <>

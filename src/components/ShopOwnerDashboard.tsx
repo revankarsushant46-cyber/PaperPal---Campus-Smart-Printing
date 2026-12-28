@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Order, OrderStatus } from '../types';
 import { TimePolyBanner } from './TimePolyBanner';
+import { formatRupees } from '../utils/pricing';
 import {
   Store,
   ShieldAlert,
@@ -20,12 +21,18 @@ import {
   ArrowLeft,
   Zap,
   Activity,
+  LogOut,
+  Trash2,
 } from 'lucide-react';
 
 interface ShopOwnerDashboardProps {
   onBackToStudent: () => void;
   shopName?: string;
   shopAddress?: string;
+  isDemoMode?: boolean;
+  canDeleteAccount?: boolean;
+  onRequestLogout?: () => void;
+  onRequestDeleteAccount?: () => void;
 }
 
 type QueueFilter = 'all' | 'queued' | 'printing' | 'ready';
@@ -35,12 +42,101 @@ const RACK_SLOTS = Array.from({ length: 12 }, (_, idx) => {
   return `Rack #${num}`;
 });
 
+const DEMO_SHOP_ORDERS: Order[] = [
+  {
+    id: 'ord-demo-101',
+    orderNumber: 'PP-8492',
+    shopId: 'shop-1',
+    shopName: 'Jumbo Xerox (RVCE Main Gate)',
+    shopAddress: 'Main Gate, RVCE Main Rd, Mailasandra, Bengaluru 560059',
+    userEmail: 'student1@campus.demo',
+    userName: 'Rohan Kulkarni',
+    file: {
+      id: 'doc-demo-1',
+      name: 'DSP_Lab_Report_Final.pdf',
+      size: '2.8 MB',
+      fileType: 'application/pdf',
+      pageCount: 16,
+      rotation: 0,
+      croppedBorders: false,
+      excludedPages: [],
+    },
+    preferences: {
+      printType: 'bw',
+      format: 'A4',
+      binding: 'staple',
+      copies: 1,
+      pageCount: 16,
+      isBulkMode: false,
+      isSensitive: false,
+    },
+    deliveryMethod: 'pickup',
+    deliveryFee: 0,
+    subtotal: 26.0,
+    bulkDiscount: 0,
+    totalAmount: 26.0,
+    status: 'printing',
+    pickupRackNumber: 'Rack #04',
+    privacyEnvelope: false,
+    collectionOtp: '7491',
+    createdAt: new Date(Date.now() - 6 * 60 * 1000).toISOString(),
+    estimatedReadyTime: 'In 3 mins',
+    upiTransactionId: 'UPI-98234871920',
+    canCancel: false,
+  },
+  {
+    id: 'ord-demo-102',
+    orderNumber: 'PP-8493',
+    shopId: 'shop-1',
+    shopName: 'Jumbo Xerox (RVCE Main Gate)',
+    shopAddress: 'Main Gate, RVCE Main Rd, Mailasandra, Bengaluru 560059',
+    userEmail: 'student2@campus.demo',
+    userName: 'Priya Sharma',
+    file: {
+      id: 'doc-demo-2',
+      name: 'Resume_and_Transcript_Confidential.pdf',
+      size: '1.2 MB',
+      fileType: 'application/pdf',
+      pageCount: 3,
+      rotation: 0,
+      croppedBorders: true,
+      excludedPages: [],
+    },
+    preferences: {
+      printType: 'bw',
+      format: 'A4',
+      binding: 'none',
+      copies: 1,
+      pageCount: 3,
+      isBulkMode: false,
+      isSensitive: true,
+    },
+    deliveryMethod: 'pickup',
+    deliveryFee: 0,
+    subtotal: 9.5,
+    bulkDiscount: 0,
+    totalAmount: 9.5,
+    status: 'ready',
+    pickupRackNumber: 'Vault Tray #02',
+    privacyEnvelope: true,
+    collectionOtp: '4829',
+    createdAt: new Date(Date.now() - 18 * 60 * 1000).toISOString(),
+    estimatedReadyTime: 'Ready for Collection',
+    upiTransactionId: 'UPI-77192038192',
+    canCancel: false,
+  },
+];
+
 export const ShopOwnerDashboard: React.FC<ShopOwnerDashboardProps> = ({
   onBackToStudent,
-  shopName = 'Campus Xerox Point',
-  shopAddress = 'SAC Ground Floor, Next to Cafeteria',
+  shopName = 'Jumbo Xerox (RVCE Main Gate)',
+  shopAddress = 'Main Gate, RVCE Main Rd, Mailasandra, Bengaluru',
+  isDemoMode = false,
+  canDeleteAccount = false,
+  onRequestLogout,
+  onRequestDeleteAccount,
 }) => {
-  const [orders, setOrders] = useState<Order[]>([]);
+  const [orders, setOrders] = useState<Order[]>(() => (isDemoMode ? DEMO_SHOP_ORDERS : []));
   const [loading, setLoading] = useState(true);
   const [isSyncing, setIsSyncing] = useState(false);
   const [queueFilter, setQueueFilter] = useState<QueueFilter>('all');
@@ -70,10 +166,19 @@ export const ShopOwnerDashboard: React.FC<ShopOwnerDashboardProps> = ({
       const res = await fetch('/api/orders');
       if (res.ok) {
         const data = await res.json();
-        setOrders(data);
+        if (Array.isArray(data) && data.length > 0) {
+          setOrders(data);
+        } else if (isDemoMode) {
+          setOrders((prev) => (prev.length > 0 ? prev : DEMO_SHOP_ORDERS));
+        } else {
+          setOrders([]);
+        }
       }
     } catch (e) {
       console.warn('Orders fetch fallback:', e);
+      if (isDemoMode) {
+        setOrders((prev) => (prev.length > 0 ? prev : DEMO_SHOP_ORDERS));
+      }
     } finally {
       setLoading(false);
       if (manual) setTimeout(() => setIsSyncing(false), 380);
@@ -306,6 +411,30 @@ export const ShopOwnerDashboard: React.FC<ShopOwnerDashboardProps> = ({
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Student View</span>
             </button>
+
+            {onRequestLogout && (
+              <button
+                type="button"
+                onClick={onRequestLogout}
+                className="px-3.5 py-2 rounded-md bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/20 text-xs font-semibold text-white transition-colors flex items-center gap-1.5 cursor-pointer"
+                title="Log out of Shop OS"
+              >
+                <LogOut className="w-3.5 h-3.5 text-cyan-200" />
+                <span>Log Out</span>
+              </button>
+            )}
+
+            {canDeleteAccount && onRequestDeleteAccount && (
+              <button
+                type="button"
+                onClick={onRequestDeleteAccount}
+                className="px-3 py-2 rounded-md bg-rose-500/20 hover:bg-rose-500/35 backdrop-blur-md border border-rose-300/35 text-xs font-semibold text-rose-100 transition-colors flex items-center gap-1.5 cursor-pointer"
+                title="Delete shop owner account permanently"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Delete Shop</span>
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -319,7 +448,7 @@ export const ShopOwnerDashboard: React.FC<ShopOwnerDashboardProps> = ({
             <IndianRupee className="w-4 h-4 text-teal-600 dark:text-teal-400" />
           </div>
           <div className="mt-2.5 text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white tabular-nums">
-            ₹{settlement.totalConsolidated.toFixed(0)}
+            {formatRupees(Number(settlement.totalConsolidated || 0))}
           </div>
           <div className="mt-1 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
             <Clock className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />

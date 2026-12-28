@@ -7,7 +7,7 @@
       "properties": {
         "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "name": { "type": "string", "minLength": 1, "maxLength": 120 },
-        "email": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "email": { "type": "string", "minLength": 0, "maxLength": 180 },
         "phone": { "type": "string", "maxLength": 40 },
         "rollNumber": { "type": "string", "maxLength": 60 },
         "hostelRoom": { "type": "string", "maxLength": 120 },

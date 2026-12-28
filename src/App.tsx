@@ -17,8 +17,8 @@ import {
   PhotoBundleItem,
   GeoCoords,
 } from './types';
-import { INITIAL_SHOPS } from './data/mockShops';
-import { IS_PRODUCTION_MODE, IS_DEV_MODE } from './utils/envConfig';
+import { RVCE_REAL_SHOPS } from './data/mockShops';
+import { IS_DEV_MODE } from './utils/envConfig';
 import demoPhotoCampus from './assets/images/demo_photo_campus_1798382007807.jpg';
 import demoPhotoArch from './assets/images/demo_photo_arch_1798382007288.jpg';
 import { Header } from './components/Header';
@@ -42,6 +42,7 @@ import { ShopOwnerDashboard } from './components/ShopOwnerDashboard';
 import { RegisterShopPage } from './components/RegisterShopPage';
 import { DirectionsModal } from './components/DirectionsModal';
 import { UserProfileModal } from './components/UserProfileModal';
+import { ConfirmAccountModal } from './components/ConfirmAccountModal';
 import { Footer } from './components/Footer';
 import { MotionConfig, motion, AnimatePresence } from 'motion/react';
 import { onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
@@ -54,6 +55,8 @@ import {
   deletePresetFromFirestore,
   fetchShopsFromFirestore,
   createShopInFirestore,
+  seedRvceShopsToFirestore,
+  deleteUserAccountData,
   subscribeOrdersForStudent,
   createOrderInFirestore,
   cancelOrderInFirestore,
@@ -80,28 +83,32 @@ export default function App() {
     'home' | 'search_results' | 'shop_details' | 'upload' | 'delivery' | 'print_preview' | 'payment' | 'order_tracking'
   >('home');
 
-  // User Profile & Account State (Empty in production until user signs in)
-  const [userProfile, setUserProfile] = useState<UserProfile>(
-    IS_PRODUCTION_MODE
-      ? {
-          name: '',
-          phone: '',
-          email: '',
-          rollNumber: '',
-          hostelRoom: '',
-          hasRegisteredShop: false,
-          onboardingComplete: false,
-        }
-      : {
-          name: 'Alex Verma',
-          phone: '+91 98765 43210',
-          email: 'alex.verma@campus.edu',
-          rollNumber: '2024CSB1042',
-          hostelRoom: 'Hostel Quad 4, Room 218',
-          hasRegisteredShop: false,
-          onboardingComplete: false,
-        }
-  );
+  // User Profile & Account State (Always empty before login in BOTH dev and production)
+  const [userProfile, setUserProfile] = useState<UserProfile>({
+    name: '',
+    phone: '',
+    email: '',
+    rollNumber: '',
+    hostelRoom: '',
+    hasRegisteredShop: false,
+    onboardingComplete: false,
+  });
+
+  // Separate Shopkeeper OS Session (strictly isolated from Student login ID; token in memory only)
+  const [shopOwnerSession, setShopOwnerSession] = useState<{
+    name: string;
+    email: string;
+    shopId: string;
+    isDemo: boolean;
+    sessionToken?: string;
+  } | null>(null);
+
+  // Student custom OTP account Bearer session token (in memory only — never localStorage)
+  const [studentSessionToken, setStudentSessionToken] = useState<string | null>(null);
+  const [confirmModal, setConfirmModal] = useState<{
+    mode: 'logout' | 'delete';
+    role: 'student' | 'shop_owner';
+  } | null>(null);
 
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [showStudentSignIn, setShowStudentSignIn] = useState(false);
@@ -112,6 +119,7 @@ export default function App() {
   const [showRegisterPage, setShowRegisterPage] = useState(false);
   const roleTimerRef = useRef<number | null>(null);
   const manualThemeRef = useRef(false);
+  const googleAuthCheckInProgressRef = useRef(false);
 
   // Firebase Auth Readiness Gate
   const [authReady, setAuthReady] = useState(false);
@@ -343,9 +351,9 @@ export default function App() {
     setActiveScreen('search_results');
   };
 
-  // Flow State — Dev mode loads demo shops; Production mode starts completely empty from Firestore
-  const [shops, setShops] = useState<Shop[]>(() => (IS_PRODUCTION_MODE ? [] : INITIAL_SHOPS));
-  const [selectedShop, setSelectedShop] = useState<Shop>(INITIAL_SHOPS[0]);
+  // Flow State — Always start with real RVCE-area print shops in both dev and public links, then merge Firestore cloud shops on top
+  const [shops, setShops] = useState<Shop[]>(() => RVCE_REAL_SHOPS);
+  const [selectedShop, setSelectedShop] = useState<Shop>(RVCE_REAL_SHOPS[0]);
   const [isFilteredSearch, setIsFilteredSearch] = useState(false);
   const [searchInitialFilter, setSearchInitialFilter] = useState<'all' | 'recent' | 'starred'>('all');
   const [searchTriggerKey, setSearchTriggerKey] = useState(0);
@@ -388,7 +396,7 @@ export default function App() {
     let unsubPresets: (() => void) | undefined;
     let unsubOrders: (() => void) | undefined;
 
-    fetchShopsFromFirestore(INITIAL_SHOPS[0].image)
+    fetchShopsFromFirestore(RVCE_REAL_SHOPS[0].image)
       .then((cloudShops) => {
         if (cloudShops.length > 0) {
           setShops((prev) => {
@@ -400,26 +408,28 @@ export default function App() {
       .catch((e) => console.warn('Shop catalog fetch fallback:', e));
 
     if (authUser) {
-      fetchUserProfile(authUser.uid)
-        .then((profile) => {
-          if (profile) {
-            setUserProfile(profile);
-          } else {
-            const initial: UserProfile = {
-              name: authUser.displayName || 'Student',
-              email: authUser.email || 'student@campus.edu',
-              phone: '',
-              rollNumber: '',
-              hostelRoom: '',
-              hasRegisteredShop: false,
-            };
-            setUserProfile(initial);
-            saveUserProfile(authUser.uid, initial).catch((err) =>
-              console.warn('Initial profile sync warning:', err)
-            );
-          }
-        })
-        .catch((e) => console.warn('Profile fetch fallback:', e));
+      // One-time guarded seed of real RVCE shops into Firestore catalog if empty
+      try {
+        if (localStorage.getItem('paperpal_rvce_seeded_v1') !== '1') {
+          seedRvceShopsToFirestore(authUser.uid, RVCE_REAL_SHOPS)
+            .then(() => {
+              localStorage.setItem('paperpal_rvce_seeded_v1', '1');
+            })
+            .catch(() => {});
+        }
+      } catch {
+        // Ignore storage errors
+      }
+
+      if (!googleAuthCheckInProgressRef.current) {
+        fetchUserProfile(authUser.uid)
+          .then((profile) => {
+            if (profile) {
+              setUserProfile(profile);
+            }
+          })
+          .catch((e) => console.warn('Profile fetch fallback:', e));
+      }
 
       unsubPresets = subscribeSavedPreferences(authUser.uid, (presets) => {
         if (presets.length > 0) {
@@ -434,7 +444,7 @@ export default function App() {
           setActiveOrder(pending);
         }
       });
-    } else if (!IS_PRODUCTION_MODE) {
+    } else if (IS_DEV_MODE) {
       fetch('/api/orders')
         .then((res) => (res.ok ? res.json() : []))
         .then((data: Order[]) => {
@@ -478,7 +488,7 @@ export default function App() {
       window.scrollTo({ top: 0, behavior: 'auto' });
       return;
     }
-    const needsRegister = role === 'shop_owner' && !userProfile.hasRegisteredShop;
+    const needsRegister = role === 'shop_owner' && !shopOwnerSession;
     triggerRoleTransition(role, needsRegister);
   };
 
@@ -488,17 +498,20 @@ export default function App() {
   };
 
   // Registering shop callback
-  const handleRegisterShop = (shopData: Partial<Shop>) => {
-    const newShopId = `shop-custom-${Date.now()}`;
+  const handleRegisterShop = (
+    shopData: Partial<Shop>,
+    ownerSession?: { name: string; email: string; phone: string; sessionToken?: string }
+  ) => {
+    const newShopId = shopData.id || `shop-custom-${Date.now()}`;
     const newShop: Shop = {
       id: newShopId,
       name: shopData.name || 'My Campus Print Hub',
-      address: shopData.address || 'Campus Commercial Center',
+      address: shopData.address || 'RVCE Road, Mailasandra, Bengaluru',
       distance: '90m',
       walkTime: '1 min walk',
       rating: 5.0,
       reviewCount: 1,
-      image: INITIAL_SHOPS[0].image,
+      image: RVCE_REAL_SHOPS[0].image,
       hasA3: shopData.hasA3 ?? false,
       hasColor: shopData.hasColor ?? true,
       hasSpiral: shopData.hasSpiral ?? true,
@@ -513,12 +526,12 @@ export default function App() {
       specialties: shopData.specialties && shopData.specialties.length > 0 ? shopData.specialties : ['Standard Xerox', 'Spiral'],
       openHours: shopData.openHours || '8:00 AM – 9:00 PM',
       rackCount: shopData.rackCount || 12,
-      phone: shopData.phone || userProfile.phone,
-      whatsapp: shopData.whatsapp || userProfile.phone.replace(/[^0-9]/g, ''),
-      mapsQuery: encodeURIComponent(shopData.name || 'Campus Commercial Center'),
+      phone: shopData.phone || ownerSession?.phone || userProfile.phone,
+      whatsapp: shopData.whatsapp || (ownerSession?.phone || userProfile.phone).replace(/[^0-9]/g, ''),
+      mapsQuery: encodeURIComponent(shopData.name || 'RVCE Road Bengaluru'),
     };
 
-    setShops((prev) => [newShop, ...prev]);
+    setShops((prev) => [newShop, ...prev.filter((s) => s.id !== newShopId)]);
     setSelectedShop(newShop);
     const updatedProfile: UserProfile = {
       ...userProfile,
@@ -534,17 +547,175 @@ export default function App() {
         console.warn('Firestore profile update warning:', e)
       );
     }
+    setShopOwnerSession({
+      name: ownerSession?.name || newShop.name,
+      email: ownerSession?.email || '',
+      shopId: newShopId,
+      isDemo: false,
+      sessionToken: ownerSession?.sessionToken,
+    });
     triggerRoleTransition('shop_owner', false);
   };
 
-  const handleExploreDemoShop = () => {
-    setUserProfile((prev) => ({
-      ...prev,
-      hasRegisteredShop: true,
-      registeredShopId: INITIAL_SHOPS[0].id,
-    }));
-    setSelectedShop(INITIAL_SHOPS[0]);
+  // Existing Shop Owner login callback
+  const handleShopOwnerLogin = (session: {
+    name: string;
+    email: string;
+    shopId?: string;
+    sessionToken: string;
+  }) => {
+    const matchedShop = session.shopId ? shops.find((s) => s.id === session.shopId) : undefined;
+    if (matchedShop) {
+      setSelectedShop(matchedShop);
+    }
+    setShopOwnerSession({
+      name: session.name,
+      email: session.email,
+      shopId: session.shopId || matchedShop?.id || RVCE_REAL_SHOPS[0].id,
+      isDemo: false,
+      sessionToken: session.sessionToken,
+    });
     triggerRoleTransition('shop_owner', false);
+  };
+
+  // Public & Dev demo Shop OS preview (isolated strictly to Shop OS demo data)
+  const handleExploreDemoShop = () => {
+    setShopOwnerSession({
+      name: 'Demo Shop Desk',
+      email: '',
+      shopId: RVCE_REAL_SHOPS[0].id,
+      isDemo: true,
+    });
+    setSelectedShop(RVCE_REAL_SHOPS[0]);
+    triggerRoleTransition('shop_owner', false);
+  };
+
+  // Dev-only separate Demo Shopkeeper account (never linked to student demo ID)
+  const handleDemoShopkeeperSignIn = () => {
+    if (!IS_DEV_MODE) return;
+    setShopOwnerSession({
+      name: 'R. Sharma (Shop Owner)',
+      email: 'owner@campusxerox.demo',
+      shopId: RVCE_REAL_SHOPS[0].id,
+      isDemo: true,
+    });
+    setSelectedShop(RVCE_REAL_SHOPS[0]);
+    triggerRoleTransition('shop_owner', false);
+  };
+
+  // Reset student identity cleanly after logout or deletion
+  const clearStudentState = () => {
+    setStudentSessionToken(null);
+    setUserProfile({
+      name: '',
+      phone: '',
+      email: '',
+      rollNumber: '',
+      hostelRoom: '',
+      hasRegisteredShop: false,
+      onboardingComplete: false,
+    });
+    setActiveOrder(null);
+    setBundleOrders([]);
+    setRecentOrders([]);
+    setActiveScreen('home');
+    setShowProfileModal(false);
+    setShowStudentSignIn(true);
+  };
+
+  // Confirmed Logout (Student or Shop Owner)
+  const handleConfirmLogout = async (role: 'student' | 'shop_owner') => {
+    if (role === 'shop_owner') {
+      const token = shopOwnerSession?.sessionToken;
+      if (token) {
+        await fetch('/api/auth/logout', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+        }).catch(() => {});
+      }
+      setShopOwnerSession(null);
+      setShowRegisterPage(true);
+      setCurrentRole('shop_owner');
+      return;
+    }
+
+    if (studentSessionToken) {
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${studentSessionToken}` },
+      }).catch(() => {});
+    }
+    if (authUser) {
+      await signOutUser().catch(() => {});
+    }
+    clearStudentState();
+  };
+
+  // Confirmed Permanent Account Deletion (Firestore + Backend Account Registry)
+  const handleConfirmDeleteAccount = async (role: 'student' | 'shop_owner') => {
+    if (role === 'shop_owner') {
+      const token = shopOwnerSession?.sessionToken;
+      let deletedShopId: string | undefined = shopOwnerSession?.isDemo
+        ? undefined
+        : shopOwnerSession?.shopId;
+      if (token) {
+        const res = await fetch('/api/auth/account/delete', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok && res.status !== 401 && res.status !== 404) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data.error || 'Could not delete shop account.');
+        }
+        const data = await res.json().catch(() => ({}));
+        if (data.deletedShopId) deletedShopId = data.deletedShopId;
+      }
+      if (deletedShopId) {
+        setShops((prev) => prev.filter((s) => s.id !== deletedShopId));
+        if (authUser) {
+          await deleteUserAccountData(authUser.uid, deletedShopId).catch(() => {});
+        }
+      }
+      setShopOwnerSession(null);
+      setUserProfile((prev) => ({
+        ...prev,
+        hasRegisteredShop: false,
+        registeredShopId: undefined,
+      }));
+      setShowRegisterPage(true);
+      setCurrentRole('shop_owner');
+      return;
+    }
+
+    // Student deletion: remove from backend account store (if OTP account) AND Firestore (if Firebase user)
+    if (studentSessionToken) {
+      const res = await fetch('/api/auth/account/delete', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${studentSessionToken}` },
+      });
+      if (!res.ok && res.status !== 401 && res.status !== 404) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || 'Could not delete account from server.');
+      }
+    }
+
+    if (authUser) {
+      await deleteUserAccountData(authUser.uid, userProfile.registeredShopId);
+      if (userProfile.registeredShopId) {
+        setShops((prev) => prev.filter((s) => s.id !== userProfile.registeredShopId));
+      }
+      try {
+        await authUser.delete();
+      } catch (err: any) {
+        // If Firebase requires recent login, data is already erased from Firestore; sign out cleanly
+        await signOutUser().catch(() => {});
+        if (err?.code && err.code !== 'auth/requires-recent-login') {
+          console.warn('Firebase auth delete warning:', err);
+        }
+      }
+    }
+
+    clearStudentState();
   };
 
   // Path A: Preferences First ("FIND SHOP")
@@ -833,10 +1004,23 @@ export default function App() {
               }
             : undefined
         }
-        onGoogleSignIn={async () => {
+        onGoogleSignIn={async (mode) => {
+          googleAuthCheckInProgressRef.current = true;
           try {
             const cred = await signInWithGoogle();
             if (cred?.user) {
+              const existingProfile = await fetchUserProfile(cred.user.uid).catch(() => null);
+              if (mode === 'login') {
+                if (!existingProfile) {
+                  await signOutUser().catch(() => {});
+                  throw new Error('NO_ACCOUNT');
+                }
+                setUserProfile({ ...existingProfile, onboardingComplete: true });
+                return { ...existingProfile, onboardingComplete: true };
+              }
+              if (existingProfile) {
+                return existingProfile;
+              }
               return {
                 name: cred.user.displayName || '',
                 email: cred.user.email || '',
@@ -849,10 +1033,15 @@ export default function App() {
           } catch (e) {
             console.warn('Google sign-in failed:', e);
             throw e;
+          } finally {
+            googleAuthCheckInProgressRef.current = false;
           }
           return null;
         }}
-        onComplete={(profile) => {
+        onComplete={(profile, sessionToken) => {
+          if (sessionToken) {
+            setStudentSessionToken(sessionToken);
+          }
           setUserProfile(profile);
           if (authUser) {
             saveUserProfile(authUser.uid, profile).catch((e) =>
@@ -901,6 +1090,8 @@ export default function App() {
           else if (activeScreen === 'order_tracking') setActiveScreen('home');
         }}
         userName={userProfile.name}
+        isSignedIn={Boolean(authUser || userProfile.onboardingComplete)}
+        shopOwnerName={shopOwnerSession?.name || ''}
         onOpenProfile={() => setShowProfileModal(true)}
         onOpenRecent={() => handleDirectSearch('recent')}
         onOpenStarred={() => handleDirectSearch('starred')}
@@ -911,6 +1102,12 @@ export default function App() {
         onOpenRegisterShop={handleOpenRegisterShopPage}
         onOpenSavedPreferences={() => setShowSavedPreferencesModal(true)}
         onSearchQuery={() => handleDirectSearch('all')}
+        onRequestLogout={() =>
+          setConfirmModal({
+            mode: 'logout',
+            role: currentRole === 'shop_owner' ? 'shop_owner' : 'student',
+          })
+        }
         isDarkMode={isDarkMode}
         onToggleTheme={toggleTheme}
       />
@@ -974,25 +1171,32 @@ export default function App() {
             </div>
           </motion.div>
         ) : currentRole === 'shop_owner' ? (
-          showRegisterPage || !userProfile.hasRegisteredShop ? (
+          showRegisterPage || !shopOwnerSession ? (
             <RegisterShopPage
               onRegisterShop={handleRegisterShop}
+              onShopOwnerLogin={handleShopOwnerLogin}
               onExploreDemoShop={handleExploreDemoShop}
               onBackToStudent={() => handleRoleChange('student')}
+              showDevDemoOwner={IS_DEV_MODE}
+              onDemoShopkeeperSignIn={IS_DEV_MODE ? handleDemoShopkeeperSignIn : undefined}
             />
           ) : (
             <ShopOwnerDashboard
               shopName={
-                shops.find((s) => s.id === userProfile.registeredShopId)?.name ||
-                selectedShop?.name ||
-                'Campus Xerox Point'
+                shops.find((s) => s.id === (shopOwnerSession?.shopId || userProfile.registeredShopId))?.name ||
+                (shopOwnerSession?.isDemo ? RVCE_REAL_SHOPS[0].name : selectedShop?.name) ||
+                RVCE_REAL_SHOPS[0].name
               }
               shopAddress={
-                shops.find((s) => s.id === userProfile.registeredShopId)?.address ||
-                selectedShop?.address ||
-                'SAC Ground Floor, Next to Cafeteria'
+                shops.find((s) => s.id === (shopOwnerSession?.shopId || userProfile.registeredShopId))?.address ||
+                (shopOwnerSession?.isDemo ? RVCE_REAL_SHOPS[0].address : selectedShop?.address) ||
+                RVCE_REAL_SHOPS[0].address
               }
+              isDemoMode={Boolean(shopOwnerSession?.isDemo)}
+              canDeleteAccount={!shopOwnerSession?.isDemo && Boolean(shopOwnerSession?.sessionToken)}
               onBackToStudent={() => handleRoleChange('student')}
+              onRequestLogout={() => setConfirmModal({ mode: 'logout', role: 'shop_owner' })}
+              onRequestDeleteAccount={() => setConfirmModal({ mode: 'delete', role: 'shop_owner' })}
             />
           )
         ) : (
@@ -1195,6 +1399,8 @@ export default function App() {
                 preferences={preferences}
                 userAddress={userProfile.deliveryAddress || userProfile.hostelRoom}
                 userCoords={userProfile.deliveryCoords}
+                userName={userProfile.name || authUser?.displayName || 'Student'}
+                userEmail={userProfile.email || authUser?.email || ''}
                 isDarkMode={isDarkMode}
                 onOrderCreated={handleOrderCreated}
                 onBack={() => setActiveScreen('upload')}
@@ -1256,13 +1462,46 @@ export default function App() {
         onClose={() => setShowProfileModal(false)}
         orders={activeOrder ? [activeOrder] : []}
         isSignedIn={Boolean(authUser)}
+        hasAccount={Boolean(authUser || userProfile.onboardingComplete || studentSessionToken)}
         authEmail={authUser?.email}
         onSignInGoogle={() => {
           signInWithGoogle().catch((e) => console.warn('Google sign-in cancelled/failed:', e));
         }}
         onSignOut={() => {
-          signOutUser().catch((e) => console.warn('Sign-out failed:', e));
+          setConfirmModal({ mode: 'logout', role: 'student' });
         }}
+        onRequestLogout={() => {
+          setConfirmModal({ mode: 'logout', role: 'student' });
+        }}
+        onRequestDeleteAccount={() => {
+          setConfirmModal({ mode: 'delete', role: 'student' });
+        }}
+      />
+
+      {/* Logout / Permanent Account Deletion Confirmation Modal */}
+      <ConfirmAccountModal
+        isOpen={Boolean(confirmModal)}
+        mode={confirmModal?.mode || 'logout'}
+        roleLabel={confirmModal?.role === 'shop_owner' ? 'Shop Owner' : 'Student'}
+        accountName={
+          confirmModal?.role === 'shop_owner'
+            ? shopOwnerSession?.name || 'Shop OS'
+            : userProfile.name || authUser?.displayName || 'Student'
+        }
+        accountIdentifier={
+          confirmModal?.role === 'shop_owner'
+            ? shopOwnerSession?.email
+            : authUser?.email || userProfile.email || userProfile.phone
+        }
+        onConfirm={async () => {
+          if (!confirmModal) return;
+          if (confirmModal.mode === 'delete') {
+            await handleConfirmDeleteAccount(confirmModal.role);
+          } else {
+            await handleConfirmLogout(confirmModal.role);
+          }
+        }}
+        onClose={() => setConfirmModal(null)}
       />
 
       {/* Role Selection Modal (Screen 0.5) */}

@@ -86,10 +86,11 @@ export interface PrintPreferences {
   printType: PrintType;
   format: PaperFormat;
   binding: BindingType;
-  copies: number;
+  copies: number; // Direct print copies (charged at base rate)
+  bulkCopies?: number; // Additional bulk xerox copies (charged at bulk rate)
   pageCount: number;
-  isBulkMode: boolean; // "Print 1, Xerox 5" logic
-  isSensitive: boolean; // Privacy envelope + OTP flow
+  isBulkMode: boolean; // Additional bulk xerox copies enabled
+  isSensitive: boolean; // Privacy envelope + OTP flow (adds flat cover fee)
   // Photo studio options
   photoSize?: PhotoSizeId;
   photoFinish?: PhotoFinishId;

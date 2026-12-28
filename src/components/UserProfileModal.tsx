@@ -11,6 +11,7 @@ import {
   Mail,
   Cloud,
   LogOut,
+  Trash2,
   FileText,
   Sparkles,
   ShieldCheck,
@@ -23,9 +24,12 @@ interface UserProfileModalProps {
   onClose: () => void;
   orders: Order[];
   isSignedIn?: boolean;
+  hasAccount?: boolean;
   authEmail?: string | null;
   onSignInGoogle?: () => void;
   onSignOut?: () => void;
+  onRequestLogout?: () => void;
+  onRequestDeleteAccount?: () => void;
 }
 
 export const UserProfileModal: React.FC<UserProfileModalProps> = ({
@@ -35,9 +39,12 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   onClose,
   orders,
   isSignedIn = false,
+  hasAccount = false,
   authEmail,
   onSignInGoogle,
   onSignOut,
+  onRequestLogout,
+  onRequestDeleteAccount,
 }) => {
   const [formData, setFormData] = useState<UserProfile>(profile);
   const [savedSuccess, setSavedSuccess] = useState(false);
@@ -109,7 +116,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               <div className="relative z-10 flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3.5 min-w-0">
                   <div className="w-14 h-14 rounded-lg bg-white/15 backdrop-blur-md border border-white/25 text-white flex items-center justify-center font-extrabold text-2xl shadow-lg shrink-0">
-                    {formData.name.charAt(0).toUpperCase()}
+                    {(formData.name || 'S').charAt(0).toUpperCase()}
                   </div>
                   <div className="min-w-0">
                     <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-[0.16em] text-cyan-200">
@@ -121,7 +128,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                     </h2>
                     <p className="text-xs text-cyan-100/85 truncate flex items-center gap-1.5 mt-0.5">
                       <Mail className="w-3 h-3 shrink-0" />
-                      <span className="truncate">{authEmail || formData.email}</span>
+                      <span className="truncate">{authEmail || formData.email || formData.phone || 'Verified account'}</span>
                     </p>
                   </div>
                 </div>
@@ -229,11 +236,10 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                   </label>
                   <input
                     type="tel"
-                    required
                     value={formData.phone}
                     onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                     className="w-full text-sm font-medium bg-slate-50 dark:bg-[#101c24] text-slate-900 dark:text-white px-3 py-2.5 rounded-md border border-slate-200 dark:border-slate-700 focus:outline-hidden focus:bg-white dark:focus:bg-[#0d1921] focus:border-teal-500 transition-colors tabular-nums"
-                    placeholder="+91 98765 43210"
+                    placeholder="+91 98765 43210 (optional)"
                   />
                 </div>
 
@@ -297,6 +303,42 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                       </div>
                     </div>
                   ))}
+                </div>
+              )}
+
+              {(isSignedIn || hasAccount) && (onRequestLogout || onRequestDeleteAccount) && (
+                <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+                  <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">
+                    Account Actions
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    {onRequestLogout && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onRequestLogout();
+                        }}
+                        className="w-full px-3.5 py-2.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#101c24] hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                      >
+                        <LogOut className="w-3.5 h-3.5" />
+                        <span>Log Out</span>
+                      </button>
+                    )}
+                    {onRequestDeleteAccount && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onRequestDeleteAccount();
+                        }}
+                        className="w-full px-3.5 py-2.5 rounded-md border border-rose-200 dark:border-rose-900/70 bg-rose-50/80 dark:bg-rose-950/35 hover:bg-rose-100 dark:hover:bg-rose-950/60 text-xs font-bold text-rose-700 dark:text-rose-300 flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete Account Permanently</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
               )}
 
