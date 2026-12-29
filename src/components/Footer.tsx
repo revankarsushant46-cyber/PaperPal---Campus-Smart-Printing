@@ -1,14 +1,19 @@
 import React from 'react';
-import { Mail, MapPin, ShieldCheck, MessageSquare, Store } from 'lucide-react';
+import { Mail, MapPin, ShieldCheck, MessageSquare, Store, Headphones } from 'lucide-react';
 
 interface FooterProps {
   onOpenContact?: () => void;
+  onOpenSupport?: () => void;
+  onOpenPrivacy?: () => void;
   onOpenRegisterShop?: () => void;
   onOpenStarred?: () => void;
   onOpenProfile?: () => void;
 }
 
 export const Footer: React.FC<FooterProps> = ({
+  onOpenContact,
+  onOpenSupport,
+  onOpenPrivacy,
   onOpenRegisterShop,
   onOpenStarred,
   onOpenProfile,
@@ -41,12 +46,23 @@ export const Footer: React.FC<FooterProps> = ({
             </h4>
             <div className="space-y-2.5 text-sm text-slate-400">
               <a
-                href="mailto:support@paperpal.campus"
-                className="flex items-center gap-2 hover:text-teal-400 transition-colors"
+                href="mailto:paperpalzerowaitprints@gmail.com"
+                className="flex items-center gap-2 hover:text-teal-400 transition-colors break-all"
               >
                 <Mail className="w-4 h-4 text-teal-400 shrink-0" />
-                <span>support@paperpal.campus</span>
+                <span>paperpalzerowaitprints@gmail.com</span>
               </a>
+              <button
+                type="button"
+                onClick={() => {
+                  if (onOpenSupport) onOpenSupport();
+                  else onOpenContact?.();
+                }}
+                className="flex items-center gap-2 text-teal-300 hover:text-teal-200 font-semibold transition-colors cursor-pointer text-left"
+              >
+                <Headphones className="w-4 h-4 text-teal-400 shrink-0" />
+                <span>Open Customer Support Desk →</span>
+              </button>
               <a
                 href="https://wa.me/919876543210?text=Hello%20PaperPal%20Support%2C%20I%20need%20assistance%20with%20campus%20printing."
                 target="_blank"
@@ -61,7 +77,7 @@ export const Footer: React.FC<FooterProps> = ({
                 <span>Campus SAC Counter #104, Student Center</span>
               </div>
               <p className="text-xs text-slate-500 pt-1">
-                Support Hours · 8:00 AM – 11:30 PM
+                Support Hours · 8:00 AM – 11:30 PM IST
               </p>
             </div>
           </div>
@@ -100,6 +116,24 @@ export const Footer: React.FC<FooterProps> = ({
                   <span>Register a Print Shop</span>
                 </button>
               </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={onOpenSupport}
+                  className="hover:text-teal-400 transition-colors text-left cursor-pointer"
+                >
+                  Customer Support &amp; FAQs
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={onOpenPrivacy}
+                  className="hover:text-teal-400 transition-colors text-left cursor-pointer"
+                >
+                  Privacy Policy &amp; Data Security
+                </button>
+              </li>
               <li className="text-xs text-slate-500 pt-1">
                 Hostel Delivery via Zepto, Blinkit & Swiggy runners
               </li>
@@ -126,13 +160,26 @@ export const Footer: React.FC<FooterProps> = ({
           <div>
             © {new Date().getFullYear()} PaperPal Technologies. All rights reserved.
           </div>
-          <div className="flex items-center gap-3">
-            <span className="flex items-center gap-1.5 text-slate-400">
-              <ShieldCheck className="w-3.5 h-3.5 text-teal-400" />
-              <span>Escrow Protected</span>
-            </span>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={onOpenSupport}
+              className="flex items-center gap-1.5 text-slate-300 hover:text-teal-400 transition-colors cursor-pointer"
+            >
+              <Headphones className="w-3.5 h-3.5 text-teal-400" />
+              <span>Customer Support</span>
+            </button>
             <span aria-hidden="true">·</span>
-            <span className="text-slate-400">Privacy Envelope Standard</span>
+            <button
+              type="button"
+              onClick={onOpenPrivacy}
+              className="flex items-center gap-1.5 text-slate-300 hover:text-teal-400 transition-colors cursor-pointer"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-teal-400" />
+              <span>Privacy Policy</span>
+            </button>
+            <span aria-hidden="true">·</span>
+            <span className="text-slate-400">Escrow Protected</span>
           </div>
         </div>
       </div>

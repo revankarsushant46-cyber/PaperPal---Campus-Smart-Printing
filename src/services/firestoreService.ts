@@ -269,18 +269,18 @@ export async function deleteShopFromFirestore(shopId: string): Promise<void> {
 
 /**
  * Guarded one-time seed for real RVCE-area print shops into the public Firestore catalog.
- * Only writes when the catalog is completely empty and caller is verified.
+ * Only inserts missing shop IDs so existing user-registered shops are never overwritten.
  */
 export async function seedRvceShopsToFirestore(
   ownerUid: string,
   rvceShops: Shop[]
 ): Promise<number> {
   try {
-    const existingSnap = await getDocs(query(collection(db, 'shops'), limit(1)));
-    if (!existingSnap.empty) return 0;
-    const toSeed = rvceShops.slice(0, 8);
+    const existingSnap = await getDocs(query(collection(db, 'shops'), limit(50)));
+    const existingIds = new Set(existingSnap.docs.map((d) => d.id));
+    const missing = rvceShops.slice(0, 15).filter((shop) => !existingIds.has(shop.id));
     let count = 0;
-    for (const shop of toSeed) {
+    for (const shop of missing) {
       await createShopInFirestore(ownerUid, shop);
       count += 1;
     }

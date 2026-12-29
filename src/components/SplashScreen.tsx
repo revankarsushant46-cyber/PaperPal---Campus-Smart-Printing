@@ -21,6 +21,7 @@ import {
   Compass,
   Printer,
   Paperclip,
+  Headphones,
 } from 'lucide-react';
 import paperTextureImg from '../assets/images/paper_crease_texture_1790502350173.jpg';
 import origamiPrinterImg from '../assets/images/origami_printer_art_1797886168686.jpg';
@@ -29,6 +30,8 @@ import { PolyPaperCanvas } from './PolyPaperCanvas';
 interface SplashScreenProps {
   onStart: () => void;
   onSelectRole: (role: 'student' | 'shop_owner') => void;
+  onOpenSupport?: () => void;
+  onOpenPrivacy?: () => void;
 }
 
 const WORKFLOW_STEPS = [
@@ -122,7 +125,12 @@ const NAV_ITEMS = [
   { id: 'credits', label: 'Credits' },
 ] as const;
 
-export const SplashScreen: React.FC<SplashScreenProps> = ({ onStart, onSelectRole }) => {
+export const SplashScreen: React.FC<SplashScreenProps> = ({
+  onStart,
+  onSelectRole,
+  onOpenSupport,
+  onOpenPrivacy,
+}) => {
   const [activeNav, setActiveNav] = useState<string>('how-it-works');
 
   useEffect(() => {
@@ -728,12 +736,20 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onStart, onSelectRol
             </h4>
             <div className="space-y-2.5 text-sm text-slate-400">
               <a
-                href="mailto:support@paperpal.campus"
-                className="flex items-center gap-2 hover:text-teal-400 transition-colors"
+                href="mailto:paperpalzerowaitprints@gmail.com"
+                className="flex items-center gap-2 hover:text-teal-400 transition-colors break-all"
               >
                 <Mail className="w-4 h-4 text-teal-400 shrink-0" />
-                <span>support@paperpal.campus</span>
+                <span>paperpalzerowaitprints@gmail.com</span>
               </a>
+              <button
+                type="button"
+                onClick={onOpenSupport}
+                className="flex items-center gap-2 text-teal-300 hover:text-teal-200 font-semibold transition-colors cursor-pointer text-left"
+              >
+                <Headphones className="w-4 h-4 text-teal-400 shrink-0" />
+                <span>Open Customer Support Desk →</span>
+              </button>
               <a
                 href="https://wa.me/919876543210?text=Hello%20PaperPal%20Support%2C%20I%20need%20assistance%20with%20campus%20printing."
                 target="_blank"
@@ -780,13 +796,26 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onStart, onSelectRol
           <div>
             © {new Date().getFullYear()} PaperPal Technologies · Zero-Wait Campus Print Protocol.
           </div>
-          <div className="flex items-center gap-3 text-slate-400">
-            <span className="flex items-center gap-1.5">
-              <ShieldCheck className="w-3.5 h-3.5 text-teal-400" />
-              <span>Escrow Protected</span>
-            </span>
+          <div className="flex flex-wrap items-center justify-center gap-3 text-slate-400">
+            <button
+              type="button"
+              onClick={onOpenSupport}
+              className="flex items-center gap-1.5 hover:text-teal-400 transition-colors cursor-pointer"
+            >
+              <Headphones className="w-3.5 h-3.5 text-teal-400" />
+              <span>Customer Support</span>
+            </button>
             <span aria-hidden="true" className="text-slate-700">·</span>
-            <span>Privacy Envelope Standard</span>
+            <button
+              type="button"
+              onClick={onOpenPrivacy}
+              className="flex items-center gap-1.5 hover:text-teal-400 transition-colors cursor-pointer"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-teal-400" />
+              <span>Privacy Policy</span>
+            </button>
+            <span aria-hidden="true" className="text-slate-700">·</span>
+            <span>Escrow Protected</span>
           </div>
         </div>
       </footer>

@@ -45,7 +45,7 @@ export const DeliverySelectView: React.FC<DeliverySelectViewProps> = ({
     shopId: shop.id,
     shopName: shop.name,
     shopAddress: shop.address,
-    userEmail: 'manjurevankar150277@gmail.com',
+    userEmail: 'student@campus.demo',
     userName: 'Alex Verma',
     file: doc,
     preferences,

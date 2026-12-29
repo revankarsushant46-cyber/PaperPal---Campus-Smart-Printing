@@ -43,6 +43,7 @@ import { RegisterShopPage } from './components/RegisterShopPage';
 import { DirectionsModal } from './components/DirectionsModal';
 import { UserProfileModal } from './components/UserProfileModal';
 import { ConfirmAccountModal } from './components/ConfirmAccountModal';
+import { SupportPrivacyModal, type SupportPrivacyTab } from './components/SupportPrivacyModal';
 import { Footer } from './components/Footer';
 import { MotionConfig, motion, AnimatePresence } from 'motion/react';
 import { onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
@@ -111,6 +112,7 @@ export default function App() {
   } | null>(null);
 
   const [showProfileModal, setShowProfileModal] = useState(false);
+  const [supportModalTab, setSupportModalTab] = useState<SupportPrivacyTab | null>(null);
   const [showStudentSignIn, setShowStudentSignIn] = useState(false);
   const [isAddPhotoMode, setIsAddPhotoMode] = useState(false);
   const [photoItems, setPhotoItems] = useState<PhotoBundleItem[]>([]);
@@ -408,12 +410,12 @@ export default function App() {
       .catch((e) => console.warn('Shop catalog fetch fallback:', e));
 
     if (authUser) {
-      // One-time guarded seed of real RVCE shops into Firestore catalog if empty
+      // One-time guarded seed of real RVCE shops into Firestore catalog (adds any missing entries)
       try {
-        if (localStorage.getItem('paperpal_rvce_seeded_v1') !== '1') {
+        if (localStorage.getItem('paperpal_rvce_seeded_v2') !== '1') {
           seedRvceShopsToFirestore(authUser.uid, RVCE_REAL_SHOPS)
             .then(() => {
-              localStorage.setItem('paperpal_rvce_seeded_v1', '1');
+              localStorage.setItem('paperpal_rvce_seeded_v2', '1');
             })
             .catch(() => {});
         }
@@ -949,30 +951,42 @@ export default function App() {
   // Render Splash Screen (Screen 0)
   if (showSplash) {
     return (
-      <SplashScreen
-        onStart={() => {
-          setShowSplash(false);
-          if (!userProfile.onboardingComplete && !authUser) {
-            setShowStudentSignIn(true);
-          } else {
-            triggerRoleTransition('student', false);
-          }
-        }}
-        onSelectRole={(role) => {
-          setShowSplash(false);
-          if (role === 'student') {
+      <>
+        <SplashScreen
+          onStart={() => {
+            setShowSplash(false);
             if (!userProfile.onboardingComplete && !authUser) {
               setShowStudentSignIn(true);
             } else {
               triggerRoleTransition('student', false);
             }
-          } else if (role === 'shop_owner' && !userProfile.hasRegisteredShop) {
-            triggerRoleTransition('shop_owner', true);
-          } else {
-            triggerRoleTransition(role, false);
-          }
-        }}
-      />
+          }}
+          onSelectRole={(role) => {
+            setShowSplash(false);
+            if (role === 'student') {
+              if (!userProfile.onboardingComplete && !authUser) {
+                setShowStudentSignIn(true);
+              } else {
+                triggerRoleTransition('student', false);
+              }
+            } else if (role === 'shop_owner' && !userProfile.hasRegisteredShop) {
+              triggerRoleTransition('shop_owner', true);
+            } else {
+              triggerRoleTransition(role, false);
+            }
+          }}
+          onOpenSupport={() => setSupportModalTab('support')}
+          onOpenPrivacy={() => setSupportModalTab('privacy')}
+        />
+        <SupportPrivacyModal
+          isOpen={Boolean(supportModalTab)}
+          initialTab={supportModalTab || 'support'}
+          userName={userProfile.name || authUser?.displayName || ''}
+          userEmail={authUser?.email || userProfile.email || ''}
+          userRole={authUser || userProfile.onboardingComplete ? 'student' : 'guest'}
+          onClose={() => setSupportModalTab(null)}
+        />
+      </>
     );
   }
 
@@ -1095,10 +1109,9 @@ export default function App() {
         onOpenProfile={() => setShowProfileModal(true)}
         onOpenRecent={() => handleDirectSearch('recent')}
         onOpenStarred={() => handleDirectSearch('starred')}
-        onOpenContact={() => {
-          const el = document.getElementById('campus-footer');
-          el?.scrollIntoView({ behavior: 'smooth' });
-        }}
+        onOpenContact={() => setSupportModalTab('support')}
+        onOpenSupport={() => setSupportModalTab('support')}
+        onOpenPrivacy={() => setSupportModalTab('privacy')}
         onOpenRegisterShop={handleOpenRegisterShopPage}
         onOpenSavedPreferences={() => setShowSavedPreferencesModal(true)}
         onSearchQuery={() => handleDirectSearch('all')}
@@ -1427,10 +1440,9 @@ export default function App() {
       {/* Campus Footer with Developer Credits & Support Links */}
       <div id="campus-footer">
         <Footer
-          onOpenContact={() => {
-            const el = document.getElementById('campus-footer');
-            el?.scrollIntoView({ behavior: 'smooth' });
-          }}
+          onOpenContact={() => setSupportModalTab('support')}
+          onOpenSupport={() => setSupportModalTab('support')}
+          onOpenPrivacy={() => setSupportModalTab('privacy')}
           onOpenRegisterShop={handleOpenRegisterShopPage}
           onOpenStarred={() => handleDirectSearch('starred')}
           onOpenProfile={() => setShowProfileModal(true)}
@@ -1551,6 +1563,30 @@ export default function App() {
         onDeletePreference={handleDeletePreference}
         onSaveCurrentAsPreference={(name) => handleSaveCurrentPreference(name)}
         currentPreferences={preferences}
+      />
+
+      {/* Global Customer Support & Privacy Policy Portal */}
+      <SupportPrivacyModal
+        isOpen={Boolean(supportModalTab)}
+        initialTab={supportModalTab || 'support'}
+        userName={
+          currentRole === 'shop_owner'
+            ? shopOwnerSession?.name || ''
+            : userProfile.name || authUser?.displayName || ''
+        }
+        userEmail={
+          currentRole === 'shop_owner'
+            ? shopOwnerSession?.email || ''
+            : authUser?.email || userProfile.email || ''
+        }
+        userRole={
+          currentRole === 'shop_owner' && shopOwnerSession
+            ? 'shop_owner'
+            : authUser || userProfile.onboardingComplete
+            ? 'student'
+            : 'guest'
+        }
+        onClose={() => setSupportModalTab(null)}
       />
     </div>
   );

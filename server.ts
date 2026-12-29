@@ -6,10 +6,16 @@ import { fileURLToPath } from 'url';
 import { GoogleGenAI, Type } from '@google/genai';
 import { createOtpService, normalizeOtpTarget } from './server/otpService.ts';
 import { createAccountStore } from './server/accountStore.ts';
+import crypto from 'node:crypto';
 import {
   getActiveEmailProvider,
+  getConfiguredEmailProviders,
+  getFallbackEmailProvider,
   getConfiguredFromEmail,
   sendVerificationEmail,
+  sendVerificationEmailWithProviders,
+  sendSupportTicketEmail,
+  type EmailProviderName,
 } from './server/emailSender.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -36,7 +42,9 @@ if (process.env.GEMINI_API_KEY) {
 const IS_STRICT_PROD =
   process.env.NODE_ENV === 'production' || process.env.VITE_APP_MODE === 'production';
 
+const configuredEmailProviders = getConfiguredEmailProviders();
 const activeEmailProvider = getActiveEmailProvider();
+const fallbackEmailProvider = getFallbackEmailProvider();
 
 const otpService = createOtpService({
   secret: process.env.OTP_SECRET,
@@ -67,7 +75,7 @@ let globalOrders: any[] = IS_STRICT_PROD ? [] : [
     shopId: 'shop-1',
     shopName: 'Jumbo Xerox (RVCE Main Gate)',
     shopAddress: 'Main Gate, RVCE Main Rd, Mailasandra, Bengaluru 560059',
-    userEmail: 'manjurevankar150277@gmail.com',
+    userEmail: 'student@campus.demo',
     userName: 'Alex Verma',
     file: {
       id: 'doc-sample-1',
@@ -151,6 +159,8 @@ app.get('/api/health', (_req: Request, res: Response) => {
     ok: true,
     mode: IS_STRICT_PROD ? 'production' : 'dev',
     emailProvider: activeEmailProvider,
+    emailFallbackProvider: fallbackEmailProvider,
+    emailProviders: configuredEmailProviders,
     fromEmail: activeEmailProvider !== 'none' ? getConfiguredFromEmail() : undefined,
     otpMode:
       activeEmailProvider !== 'none' || process.env.OTP_SMS_API_KEY
@@ -165,15 +175,84 @@ app.get('/api/health', (_req: Request, res: Response) => {
 app.get('/api/auth/status', (_req: Request, res: Response) => {
   res.json({
     emailProvider: activeEmailProvider,
+    emailFallbackProvider: fallbackEmailProvider,
+    emailProviders: configuredEmailProviders,
     hasLiveEmail: activeEmailProvider !== 'none',
     hasLiveSms: Boolean(process.env.OTP_SMS_API_KEY),
     fromEmail: getConfiguredFromEmail(),
   });
 });
 
+const supportCooldownMap = new Map<string, number>();
+
+// Customer Support Ticket endpoint — delivers directly to paperpalzerowaitprints@gmail.com via Gmail -> Brevo fallback
+app.post('/api/support/ticket', async (req: Request, res: Response) => {
+  const { name, email, role, category, orderId, subject, message } = req.body || {};
+  const cleanName = typeof name === 'string' ? name.trim().slice(0, 100) : '';
+  const cleanEmail = typeof email === 'string' ? normalizeOtpTarget('email', email) : null;
+  const cleanRole: 'student' | 'shop_owner' | 'guest' =
+    role === 'shop_owner' ? 'shop_owner' : role === 'student' ? 'student' : 'guest';
+  const cleanCategory = typeof category === 'string' ? category.trim().slice(0, 60) : 'General Support';
+  const cleanOrderId = typeof orderId === 'string' ? orderId.trim().slice(0, 40) : '';
+  const cleanSubject = typeof subject === 'string' ? subject.trim().slice(0, 140) : '';
+  const cleanMessage = typeof message === 'string' ? message.trim().slice(0, 2000) : '';
+
+  if (cleanName.length < 2) {
+    return res.status(400).json({ ok: false, error: 'Please enter your name.' });
+  }
+  if (!cleanEmail) {
+    return res.status(400).json({ ok: false, error: 'Please enter a valid email address so we can reply.' });
+  }
+  if (cleanSubject.length < 3) {
+    return res.status(400).json({ ok: false, error: 'Please enter a short subject line.' });
+  }
+  if (cleanMessage.length < 10) {
+    return res.status(400).json({ ok: false, error: 'Please describe your issue in at least 10 characters.' });
+  }
+
+  const lastSent = supportCooldownMap.get(cleanEmail) || 0;
+  if (Date.now() - lastSent < 30_000) {
+    return res.status(429).json({
+      ok: false,
+      error: 'Please wait 30 seconds before submitting another support ticket.',
+    });
+  }
+
+  const ticketId = `PP-SUP-${crypto.randomInt(100000, 999999)}`;
+  const emailResult = await sendSupportTicketEmail({
+    ticketId,
+    name: cleanName,
+    email: cleanEmail,
+    role: cleanRole,
+    category: cleanCategory,
+    orderId: cleanOrderId || undefined,
+    subject: cleanSubject,
+    message: cleanMessage,
+  });
+
+  supportCooldownMap.set(cleanEmail, Date.now());
+
+  if (!emailResult.sent && activeEmailProvider !== 'none') {
+    return res.status(502).json({
+      ok: false,
+      error: 'Could not deliver your ticket right now. Please email paperpalzerowaitprints@gmail.com directly.',
+    });
+  }
+
+  return res.status(200).json({
+    ok: true,
+    ticketId,
+    deliveredByEmail: emailResult.sent,
+    supportEmail: 'paperpalzerowaitprints@gmail.com',
+    message: emailResult.sent
+      ? `Ticket ${ticketId} sent to paperpalzerowaitprints@gmail.com. We reply within 2 hours during support hours.`
+      : `Ticket ${ticketId} logged. Please email paperpalzerowaitprints@gmail.com if urgent.`,
+  });
+});
+
 // Production-grade OTP Verification API (Encharge / Resend / Gmail SMTP + instant HMAC fallback)
 app.post('/api/auth/otp/send', async (req: Request, res: Response) => {
-  const { channel, target, role } = req.body || {};
+  const { channel, target, role, forceProvider } = req.body || {};
   const normalizedChannel = channel === 'phone' ? 'phone' : 'email';
   const normalizedRole = role === 'shop_owner' ? 'shop_owner' : 'student';
   const { result, serverCode } = otpService.issueOtpForDelivery({
@@ -186,13 +265,28 @@ app.post('/api/auth/otp/send', async (req: Request, res: Response) => {
     return res.status(result.status).json(result);
   }
 
-  // If a real email provider is configured (Encharge / Resend / Gmail SMTP), deliver the real 6-digit code
+  // If a real email provider is configured (Encharge / Resend / Gmail SMTP / Brevo SMTP), deliver the real 6-digit code
   if (normalizedChannel === 'email' && activeEmailProvider !== 'none' && result.target && serverCode) {
-    const emailResult = await sendVerificationEmail({
-      to: result.target,
-      code: serverCode,
-      role: normalizedRole,
-    });
+    const devForcedProvider =
+      !IS_STRICT_PROD &&
+      typeof forceProvider === 'string' &&
+      configuredEmailProviders.includes(forceProvider as EmailProviderName)
+        ? (forceProvider as EmailProviderName)
+        : null;
+
+    const emailResult = devForcedProvider
+      ? await sendVerificationEmailWithProviders({
+          to: result.target,
+          code: serverCode,
+          role: normalizedRole,
+          providers: [devForcedProvider],
+          fromEmail: getConfiguredFromEmail(),
+        })
+      : await sendVerificationEmail({
+          to: result.target,
+          code: serverCode,
+          role: normalizedRole,
+        });
     if (!emailResult.sent) {
       otpService.clearChallenge({
         channel: normalizedChannel,
@@ -212,6 +306,7 @@ app.post('/api/auth/otp/send', async (req: Request, res: Response) => {
       expiresInSec: result.expiresInSec,
       deliveryMode: 'provider',
       provider: emailResult.provider,
+      fallbackUsed: Boolean(emailResult.fallbackUsed),
       hashKey: result.hashKey,
       message: `6-digit verification code sent from ${getConfiguredFromEmail()} to ${result.target}.`,
     });
