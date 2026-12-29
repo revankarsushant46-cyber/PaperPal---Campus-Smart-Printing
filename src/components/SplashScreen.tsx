@@ -646,7 +646,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
                   Send your next print job before you leave the lecture hall.
                 </h2>
                 <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-                  Open PaperPal to configure print preferences, run a pre-flight check, and reserve a zero-wait pickup rack across campus.
+                  Open PaperPal to configure print preferences, run a pre-flight check, and schedule a fast counter pickup across campus.
                 </p>
               </div>
 

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { flushSync } from 'react-dom';
 import { Store, GraduationCap } from 'lucide-react';
 import {
@@ -46,6 +46,7 @@ import { UserProfileModal } from './components/UserProfileModal';
 import { ConfirmAccountModal } from './components/ConfirmAccountModal';
 import { SupportPrivacyModal, type SupportPrivacyTab } from './components/SupportPrivacyModal';
 import { PrintJobsModal } from './components/PrintJobsModal';
+import { PostOrderRatingModal } from './components/PostOrderRatingModal';
 import {
   getUserOrderKey,
   loadUserOrders,
@@ -54,6 +55,11 @@ import {
   updateUserOrderLocal,
   mergeUserOrders,
 } from './utils/userOrdersStorage';
+import {
+  clampRating,
+  computeUpdatedShopRating,
+  shouldPromptOrderFeedback,
+} from './utils/feedback';
 import { Footer } from './components/Footer';
 import { MotionConfig, motion, AnimatePresence } from 'motion/react';
 import { onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
@@ -185,6 +191,30 @@ export default function App() {
   const returnedToLandingRef = useRef(false);
   const [shopNotice, setShopNotice] = useState<string | null>(null);
   const shopNoticeTimerRef = useRef<number | null>(null);
+  const [feedbackOrder, setFeedbackOrder] = useState<Order | null>(null);
+  const dismissedFeedbackIdsRef = useRef<Set<string>>(new Set());
+  const activeScreenRef = useRef(activeScreen);
+  useEffect(() => {
+    activeScreenRef.current = activeScreen;
+  }, [activeScreen]);
+  const dismissFeedbackModal = useCallback((orderId?: string) => {
+    if (orderId) {
+      dismissedFeedbackIdsRef.current.add(orderId);
+    }
+    setFeedbackOrder(null);
+  }, []);
+
+  // Close Home feedback modal with Escape key
+  useEffect(() => {
+    if (!feedbackOrder) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        dismissFeedbackModal(feedbackOrder.id);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [feedbackOrder, dismissFeedbackModal]);
 
   const showShopNotice = (msg: string) => {
     setShopNotice(msg);
@@ -726,6 +756,11 @@ export default function App() {
 
   // Real-time order status streaming from Shop OS (SSE + 3s fallback poll).
   // Strictly merges ONLY redacted status/progress/escrow fields — NEVER overwrites local private OTPs.
+  const activeOrderRef = useRef<Order | null>(activeOrder);
+  useEffect(() => {
+    activeOrderRef.current = activeOrder;
+  }, [activeOrder]);
+
   useEffect(() => {
     const orderId = activeOrder?.id;
     const status = activeOrder?.status;
@@ -747,16 +782,23 @@ export default function App() {
       if (incoming.otpVerifiedAt) safePatch.otpVerifiedAt = incoming.otpVerifiedAt;
       if (Object.keys(safePatch).length === 0) return;
 
-      setActiveOrder((prev) => {
-        if (!prev || prev.id !== orderId) return prev;
-        const changed = (Object.keys(safePatch) as (keyof Order)[]).some(
-          (k) => prev[k] !== safePatch[k]
-        );
-        if (!changed) return prev;
-        const merged = { ...prev, ...safePatch };
-        updateUserOrderLocal(activeUserOrderKey, orderId, safePatch);
-        return merged;
-      });
+      const currentOrder = activeOrderRef.current;
+      const didJustComplete =
+        Boolean(currentOrder) &&
+        currentOrder!.id === orderId &&
+        currentOrder!.status !== 'delivered' &&
+        safePatch.status === 'delivered';
+      const mergedCompleted: Order | null =
+        didJustComplete && currentOrder
+          ? {
+              ...currentOrder,
+              ...safePatch,
+              canCancel: false,
+              completedAt: safePatch.completedAt || new Date().toISOString(),
+            }
+          : null;
+
+      updateUserOrderLocal(activeUserOrderKey, orderId, safePatch);
       setRecentOrders((prev) => {
         const idx = prev.findIndex((o) => o.id === orderId);
         if (idx === -1) return prev;
@@ -768,6 +810,26 @@ export default function App() {
         const next = [...prev];
         next[idx] = { ...curr, ...safePatch };
         return next;
+      });
+
+      if (mergedCompleted && activeScreenRef.current === 'order_tracking') {
+        setActiveOrder(null);
+        setPostPayStepOverride(undefined);
+        setActiveScreen('home');
+        window.scrollTo({ top: 0, behavior: 'auto' });
+        if (shouldPromptOrderFeedback(mergedCompleted, dismissedFeedbackIdsRef.current)) {
+          setFeedbackOrder(mergedCompleted);
+        }
+        return;
+      }
+
+      setActiveOrder((prev) => {
+        if (!prev || prev.id !== orderId) return prev;
+        const changed = (Object.keys(safePatch) as (keyof Order)[]).some(
+          (k) => prev[k] !== safePatch[k]
+        );
+        if (!changed) return prev;
+        return { ...prev, ...safePatch };
       });
     };
 
@@ -1214,67 +1276,103 @@ export default function App() {
     }).catch(() => {});
   };
 
-  // Handle post-order review submission
-  const handleReviewSubmit = async (review: { rating: number; comment?: string; tags?: string[] }) => {
-    if (!activeOrder) return;
+  // Centralized completion handler: persist delivered order, jump straight to Home, and pop feedback modal
+  const handleOrderCompleted = useCallback(
+    (order: Order) => {
+      const completedOrder: Order = {
+        ...order,
+        status: 'delivered',
+        canCancel: false,
+        completedAt: order.completedAt || new Date().toISOString(),
+      };
+      setRecentOrders(upsertUserOrder(activeUserOrderKey, completedOrder));
+      setActiveOrder((prev) => (prev && prev.id === completedOrder.id ? null : prev));
+      setPostPayStepOverride(undefined);
+      setActiveScreen('home');
+      window.scrollTo({ top: 0, behavior: 'auto' });
+      if (shouldPromptOrderFeedback(completedOrder, dismissedFeedbackIdsRef.current)) {
+        setFeedbackOrder(completedOrder);
+      }
+    },
+    [activeUserOrderKey]
+  );
 
-    try {
-      await fetch(`/api/shops/${activeOrder.shopId}/reviews`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          orderId: activeOrder.id,
-          userName: activeOrder.userName,
-          ...review,
-        }),
-      });
+  // Handle post-order review submission for ANY order (Home completion popup or Recent Print Jobs modal)
+  const handleReviewSubmit = async (
+    targetOrder: Order,
+    review: { rating: number; comment?: string; tags?: string[] }
+  ) => {
+    const safeRating = clampRating(review.rating);
+    const safeComment = review.comment?.trim() || undefined;
+    const wasAlreadyReviewed = Boolean(targetOrder.isReviewed);
 
-      // Dynamically enhance shop rating, review count, and specialist status
+    // Optimistically update local history, active order, and feedback popup right away
+    const reviewPatch: Partial<Order> = {
+      isReviewed: true,
+      rating: safeRating,
+      reviewComment: safeComment,
+    };
+    dismissedFeedbackIdsRef.current.add(targetOrder.id);
+    setRecentOrders(updateUserOrderLocal(activeUserOrderKey, targetOrder.id, reviewPatch));
+    setActiveOrder((prev) =>
+      prev && prev.id === targetOrder.id ? { ...prev, ...reviewPatch } : prev
+    );
+    setFeedbackOrder((prev) => (prev && prev.id === targetOrder.id ? null : prev));
+
+    // Only increment shop review count once per order
+    if (!wasAlreadyReviewed) {
       setShops((prev) =>
         prev.map((s) => {
-          if (s.id === activeOrder.shopId) {
-            const newCount = s.reviewCount + 1;
-            const newRating = Number(((s.rating * s.reviewCount + review.rating) / newCount).toFixed(1));
+          if (s.id === targetOrder.shopId) {
+            const updated = computeUpdatedShopRating(s.rating, s.reviewCount, safeRating);
             const updatedSpecialistFor = [...(s.specialistFor || [])];
-            if (!updatedSpecialistFor.includes(activeOrder.preferences.printType)) {
-              updatedSpecialistFor.push(activeOrder.preferences.printType);
+            const printType = targetOrder.preferences?.printType;
+            if (printType && !updatedSpecialistFor.includes(printType)) {
+              updatedSpecialistFor.push(printType);
             }
             return {
               ...s,
-              reviewCount: newCount,
-              rating: newRating,
+              reviewCount: updated.reviewCount,
+              rating: updated.rating,
               specialistFor: updatedSpecialistFor,
             };
           }
           return s;
         })
       );
+    }
 
-      if (authUser) {
-        submitReviewInFirestore(
-          authUser.uid,
-          activeOrder.shopId,
-          activeOrder.id,
-          activeOrder.userName,
-          review.rating,
-          review.comment,
-          review.tags
-        ).catch((e) => console.warn('Firestore review warning:', e));
-        markOrderReviewedInFirestore(activeOrder.id, review.rating, review.comment).catch((e) =>
-          console.warn('Firestore order review warning:', e)
-        );
-      }
-
-      // Update active order & per-user persisted history
-      const reviewPatch: Partial<Order> = {
-        isReviewed: true,
-        rating: review.rating,
-        reviewComment: review.comment,
-      };
-      setRecentOrders(updateUserOrderLocal(activeUserOrderKey, activeOrder.id, reviewPatch));
-      setActiveOrder((prev) => (prev ? { ...prev, ...reviewPatch } : null));
+    // Sync to backend (non-fatal if offline)
+    try {
+      await fetch(`/api/shops/${targetOrder.shopId}/reviews`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderId: targetOrder.id,
+          userName: targetOrder.userName,
+          rating: safeRating,
+          comment: safeComment,
+          tags: review.tags,
+        }),
+      });
     } catch (e) {
-      console.warn('Review submit fallback:', e);
+      console.warn('Review API sync fallback:', e);
+    }
+
+    // Sync to Firestore when signed in
+    if (authUser) {
+      submitReviewInFirestore(
+        authUser.uid,
+        targetOrder.shopId,
+        targetOrder.id,
+        targetOrder.userName,
+        safeRating,
+        safeComment,
+        review.tags
+      ).catch((e) => console.warn('Firestore review warning:', e));
+      markOrderReviewedInFirestore(targetOrder.id, safeRating, safeComment).catch((e) =>
+        console.warn('Firestore order review warning:', e)
+      );
     }
   };
 
@@ -1890,6 +1988,7 @@ export default function App() {
                 onAddAnotherPrint={handleAddAnotherPrint}
                 onDispatchBundle={handleDispatchBundle}
                 onCancelActiveOrder={handleCancelActiveOrder}
+                onOrderCompleted={handleOrderCompleted}
                 onSubmitReview={handleReviewSubmit}
                 onUpdateOrderStatus={handleUpdateOrderStatus}
                 onPatchOrder={handlePatchOrder}
@@ -2054,7 +2153,41 @@ export default function App() {
           setActiveScreen('home');
           window.scrollTo({ top: 0, behavior: 'auto' });
         }}
+        onSubmitReview={handleReviewSubmit}
       />
+
+      {/* Post-Completion Home Feedback & Rating Popup (with × dismiss) */}
+      <AnimatePresence>
+        {currentRole === 'student' && feedbackOrder && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            onClick={() => dismissFeedbackModal(feedbackOrder.id)}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-sm overflow-y-auto"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Order feedback and rating"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.94, y: 14 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-lg"
+            >
+              <PostOrderRatingModal
+                order={feedbackOrder}
+                title="Order Complete · Share Feedback"
+                onSubmitReview={(review) => handleReviewSubmit(feedbackOrder, review)}
+                onDismiss={() => dismissFeedbackModal(feedbackOrder.id)}
+              />
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Global Customer Support & Privacy Policy Portal */}
       <SupportPrivacyModal

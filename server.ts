@@ -1074,14 +1074,23 @@ app.post('/api/shops/:id/reviews', (req: Request, res: Response) => {
   const { id: shopId } = req.params;
   const { orderId, userName, rating, comment, tags } = req.body;
 
+  const rawRating = Number(rating);
+  const safeRating = Number.isFinite(rawRating)
+    ? Math.min(5, Math.max(1, Math.round(rawRating)))
+    : 5;
+  const safeComment = typeof comment === 'string' ? comment.trim().slice(0, 600) : undefined;
+  const safeTags = Array.isArray(tags)
+    ? tags.filter((t): t is string => typeof t === 'string').slice(0, 8)
+    : undefined;
+
   const newReview = {
     id: `rev-${Date.now()}`,
     shopId,
     orderId,
     userName: userName || 'Student',
-    rating: Number(rating) || 5,
-    comment,
-    tags,
+    rating: safeRating,
+    comment: safeComment,
+    tags: safeTags,
     createdAt: new Date().toISOString(),
   };
 
@@ -1092,8 +1101,8 @@ app.post('/api/shops/:id/reviews', (req: Request, res: Response) => {
     const found = findOrderRecord(orderId);
     if (found) {
       found.order.isReviewed = true;
-      found.order.rating = rating;
-      found.order.reviewComment = comment;
+      found.order.rating = safeRating;
+      found.order.reviewComment = safeComment;
     }
   }
 

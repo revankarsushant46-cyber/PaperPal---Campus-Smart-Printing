@@ -24,6 +24,7 @@ interface QuickCommerceLiveTrackingViewProps {
   shop: Shop;
   isDarkMode?: boolean;
   onUpdateOrderStatus?: (orderId: string, status: any) => void;
+  onOrderCompleted?: (order: Order) => void;
   onSubmitReview?: (review: { rating: number; comment?: string; tags?: string[] }) => void;
   onCloseOrHome?: () => void;
 }
@@ -82,6 +83,7 @@ export const QuickCommerceLiveTrackingView: React.FC<QuickCommerceLiveTrackingVi
   shop,
   isDarkMode = false,
   onUpdateOrderStatus,
+  onOrderCompleted,
   onSubmitReview,
   onCloseOrHome,
 }) => {
@@ -134,9 +136,15 @@ export const QuickCommerceLiveTrackingView: React.FC<QuickCommerceLiveTrackingVi
     }
   }, [order.status, stage]);
 
-  // Automatic redirect to home page when quick commerce delivery is completed
+  // Automatic redirect to home page (+ Home feedback popup) when quick commerce delivery is completed
   useEffect(() => {
     if (stage === 'delivered' || order.status === 'delivered') {
+      if (onOrderCompleted) {
+        const timer = window.setTimeout(() => {
+          onOrderCompleted(order);
+        }, 900);
+        return () => window.clearTimeout(timer);
+      }
       setDeliveryRedirectSeconds(3);
       const interval = window.setInterval(() => {
         setDeliveryRedirectSeconds((prev) => {
@@ -152,7 +160,7 @@ export const QuickCommerceLiveTrackingView: React.FC<QuickCommerceLiveTrackingVi
     } else {
       setDeliveryRedirectSeconds(null);
     }
-  }, [stage, order.status, onCloseOrHome]);
+  }, [stage, order.status, order, onOrderCompleted, onCloseOrHome]);
 
   const handleCopyOtp = () => {
     navigator.clipboard?.writeText(order.collectionOtp);
@@ -430,7 +438,13 @@ export const QuickCommerceLiveTrackingView: React.FC<QuickCommerceLiveTrackingVi
               </div>
               <button
                 type="button"
-                onClick={onCloseOrHome}
+                onClick={() => {
+                  if (onOrderCompleted) {
+                    onOrderCompleted(order);
+                  } else {
+                    onCloseOrHome?.();
+                  }
+                }}
                 className="inline-flex items-center justify-center px-4 py-2 text-xs font-bold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm cursor-pointer transition-colors"
               >
                 Go to Home Now
@@ -440,8 +454,8 @@ export const QuickCommerceLiveTrackingView: React.FC<QuickCommerceLiveTrackingVi
         </div>
       </div>
 
-      {/* Review & Rating Section */}
-      {(stage === 'delivered' || showReviewPrompt || order.status === 'delivered') && (
+      {/* Review & Rating Section (only in standalone preview modal without Home redirect popup) */}
+      {!onOrderCompleted && (stage === 'delivered' || showReviewPrompt || order.status === 'delivered') && (
         <div className="pt-1">
           {order.isReviewed ? (
             <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/70 flex items-center gap-3">

@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Shop, PrintPreferences, UploadedDoc, Order, GeoCoords, PlaceSelection } from '../types';
-import { PostOrderRatingModal } from './PostOrderRatingModal';
 import { QuickCommerceLiveTrackingView } from './QuickCommerceLiveTrackingView';
 import { QuickCommerceHowItWorksModal } from './QuickCommerceHowItWorksModal';
 import { AddressAutocompleteInput } from './AddressAutocompleteInput';
@@ -76,7 +75,8 @@ interface PaymentViewProps {
     placeId?: string
   ) => void;
   onCancelActiveOrder?: (orderId: string) => void;
-  onSubmitReview?: (review: { rating: number; comment?: string; tags?: string[] }) => void;
+  onOrderCompleted?: (order: Order) => void;
+  onSubmitReview?: (order: Order, review: { rating: number; comment?: string; tags?: string[] }) => void;
   onUpdateOrderStatus?: (orderId: string, status: any) => void;
   onPatchOrder?: (orderId: string, patch: Partial<Order>) => void;
   onUpdatePreferences?: (prefs: PrintPreferences) => void;
@@ -116,6 +116,7 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
   onAddAnotherPrint,
   onDispatchBundle,
   onCancelActiveOrder,
+  onOrderCompleted,
   onSubmitReview,
   onUpdateOrderStatus,
   onPatchOrder,
@@ -171,11 +172,6 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
     }
   }, [initialPostPayStep, activeOrder?.id]);
 
-  // Ensure viewport starts at the top cleanly on stage transitions
-  useEffect(() => {
-    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
-  }, [postPayStep, Boolean(activeOrder)]);
-
   // Live 1-second countdown tick for "Estimated Time to Leave" on Self-Pickup view
   const [readySecondsLeft, setReadySecondsLeft] = useState<number>(240);
   useEffect(() => {
@@ -195,35 +191,45 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
     return () => window.clearInterval(timer);
   }, [postPayStep, activeOrder?.id, activeOrder?.status]);
 
-  // Automatic redirect to home page when order is completed & delivered
+  // Automatic redirect to home page (+ Home feedback popup) when order is completed & delivered
   const [redirectCountdown, setRedirectCountdown] = useState<number | null>(null);
   const onGoHomeRef = useRef(onGoHome);
+  const onOrderCompletedRef = useRef(onOrderCompleted);
+  const activeOrderRef = useRef(activeOrder);
+  const completedDispatchedIdRef = useRef<string | null>(null);
   useEffect(() => {
     onGoHomeRef.current = onGoHome;
   }, [onGoHome]);
+  useEffect(() => {
+    onOrderCompletedRef.current = onOrderCompleted;
+  }, [onOrderCompleted]);
+  useEffect(() => {
+    activeOrderRef.current = activeOrder;
+  }, [activeOrder]);
 
   useEffect(() => {
     if (activeOrder?.status === 'delivered') {
-      setRedirectCountdown(3);
-      const interval = window.setInterval(() => {
-        setRedirectCountdown((prev) => {
-          if (prev === null || prev <= 1) {
-            window.clearInterval(interval);
-            onGoHomeRef.current();
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
-      return () => window.clearInterval(interval);
+      if (completedDispatchedIdRef.current === activeOrder.id) return;
+      setRedirectCountdown(1);
+      const timer = window.setTimeout(() => {
+        if (completedDispatchedIdRef.current === activeOrder.id) return;
+        completedDispatchedIdRef.current = activeOrder.id;
+        setRedirectCountdown(0);
+        if (onOrderCompletedRef.current && activeOrderRef.current) {
+          onOrderCompletedRef.current(activeOrderRef.current);
+        } else {
+          onGoHomeRef.current();
+        }
+      }, 900);
+      return () => window.clearTimeout(timer);
     } else {
       setRedirectCountdown(null);
     }
-  }, [activeOrder?.status]);
+  }, [activeOrder?.id, activeOrder?.status]);
 
-  // Public Mode: Order automatically advances on its own without manual simulation buttons
-  // (Queued ~4s -> Printing ~6s -> Ready ~8s -> Delivered -> Redirect to Home)
-  // Dev Mode strictly waits for Shop OS simulation (Queued -> Print clicked in Shop OS -> Printing -> Ready -> Pickup/OTP verified -> Delivered)
+  // Public Mode: Order advances to Ready for Pickup automatically and WAITS there
+  // until the student explicitly clicks "Pay Now & Clear Escrow" or "Paid Cash / Offline UPI at Shop".
+  // Dev Mode strictly waits for Shop OS actions.
   useEffect(() => {
     if (IS_DEV_MODE) return;
     if (!activeOrder || activeOrder.status === 'delivered' || activeOrder.status === 'cancelled') return;
@@ -232,17 +238,14 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
     if (activeOrder.status === 'queued') {
       timer = window.setTimeout(() => {
         onUpdateOrderStatus?.(activeOrder.id, 'printing');
-      }, 4000);
+      }, 3500);
     } else if (activeOrder.status === 'printing') {
       timer = window.setTimeout(() => {
         onPatchOrder?.(activeOrder.id, { masterPrintDone: true, xeroxDone: true });
         onUpdateOrderStatus?.(activeOrder.id, 'ready');
-      }, 6000);
-    } else if (activeOrder.status === 'ready') {
-      timer = window.setTimeout(() => {
-        onUpdateOrderStatus?.(activeOrder.id, 'delivered');
-      }, 8000);
+      }, 5000);
     }
+    // Intentionally stop at 'ready' in Public Mode — user completes via Escrow / Cash button.
 
     return () => {
       if (timer) window.clearTimeout(timer);
@@ -366,27 +369,84 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
     if (!activeOrder) return;
     setIsClearingEscrow(true);
     const nowIso = new Date().toISOString();
-    onPatchOrder?.(activeOrder.id, {
+    const completeNow = !IS_DEV_MODE;
+    const patch: Partial<Order> = {
       escrowStatus: 'cleared_app',
       escrowClearedAt: nowIso,
       cashPaymentRequested: false,
-    });
+      ...(completeNow
+        ? {
+            status: 'delivered',
+            completedAt: nowIso,
+            canCancel: false,
+            masterPrintDone: true,
+            xeroxDone: true,
+          }
+        : {}),
+    };
+    onPatchOrder?.(activeOrder.id, patch);
     try {
       await fetch(`/api/orders/${activeOrder.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ escrowStatus: 'cleared_app', cashPaymentRequested: false }),
+        body: JSON.stringify(patch),
       });
     } catch {
       // Non-fatal local sync already updated
     } finally {
       setIsClearingEscrow(false);
     }
+
+    if (completeNow) {
+      const completedOrder: Order = { ...activeOrder, ...patch };
+      completedDispatchedIdRef.current = completedOrder.id;
+      if (onOrderCompleted) {
+        onOrderCompleted(completedOrder);
+      } else {
+        onGoHome();
+      }
+    }
   };
 
   const handleRequestCashEscrowOtp = async () => {
     if (!activeOrder || activeOrder.deliveryMethod !== 'pickup') return;
     setIsRequestingCashOtp(true);
+
+    // Public Mode simulates instant cash/offline UPI confirmation and completes the order
+    if (!IS_DEV_MODE) {
+      const nowIso = new Date().toISOString();
+      const patch: Partial<Order> = {
+        cashPaymentRequested: true,
+        escrowStatus: 'cleared_cash',
+        escrowClearedAt: nowIso,
+        status: 'delivered',
+        completedAt: nowIso,
+        canCancel: false,
+        masterPrintDone: true,
+        xeroxDone: true,
+      };
+      onPatchOrder?.(activeOrder.id, patch);
+      try {
+        await fetch(`/api/orders/${activeOrder.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(patch),
+        });
+      } catch {
+        // Non-fatal local sync already updated
+      } finally {
+        setIsRequestingCashOtp(false);
+      }
+      const completedOrder: Order = { ...activeOrder, ...patch };
+      completedDispatchedIdRef.current = completedOrder.id;
+      if (onOrderCompleted) {
+        onOrderCompleted(completedOrder);
+      } else {
+        onGoHome();
+      }
+      return;
+    }
+
     let generatedOtp = activeOrder.cashClearOtp || generateStrongOtp();
     try {
       const res = await fetch(`/api/orders/${activeOrder.id}`, {
@@ -488,7 +548,10 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
             shop={shop}
             isDarkMode={isDarkMode}
             onUpdateOrderStatus={onUpdateOrderStatus}
-            onSubmitReview={onSubmitReview}
+            onOrderCompleted={onOrderCompleted}
+            onSubmitReview={
+              onSubmitReview ? (review) => onSubmitReview(activeOrder, review) : undefined
+            }
             onCloseOrHome={onGoHome}
           />
         </div>
@@ -1160,9 +1223,19 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
               {/* Post-escrow 1-click Pay Now or Cash/Offline UPI (Pickup only) */}
               {!isCancelled && escrowStatus === 'held' && (
                 <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                  <p
+                    className={`text-[11px] leading-relaxed ${
+                      !IS_DEV_MODE && activeOrder.status === 'ready'
+                        ? 'text-teal-700 dark:text-teal-300 font-semibold'
+                        : 'text-slate-500 dark:text-slate-400'
+                    }`}
+                  >
                     {isDelivered
                       ? `Order completed! Pay now with one click to clear escrow immediately, or it auto-pays the shopkeeper in ${getRemainingAutoSettleLabel(activeOrder.completedAt)}.`
+                      : !IS_DEV_MODE && activeOrder.status === 'ready'
+                      ? 'Your print is ready at the counter! Click Pay Now & Clear Escrow or Paid Cash / Offline UPI below to finish your order.'
+                      : !IS_DEV_MODE
+                      ? 'Your order will wait at Ready for Pickup until you click Pay Now & Clear Escrow or Paid Cash / Offline UPI below.'
                       : 'Your money is held safely in PaperPal Escrow. Pay now with 1 click once ready, or switch to Cash / Offline UPI when picking up at the counter.'}
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -1178,16 +1251,21 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
 
                     <button
                       type="button"
-                      disabled={isRequestingCashOtp || Boolean(activeOrder.cashPaymentRequested)}
+                      disabled={
+                        isRequestingCashOtp ||
+                        (IS_DEV_MODE && Boolean(activeOrder.cashPaymentRequested))
+                      }
                       onClick={handleRequestCashEscrowOtp}
                       className="py-2.5 px-3.5 rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#091218] hover:border-teal-500 text-slate-800 dark:text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 btn-press-sm"
                     >
                       <Lock className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
                       <span>
-                        {activeOrder.cashPaymentRequested
+                        {IS_DEV_MODE && activeOrder.cashPaymentRequested
                           ? 'Cash / Offline UPI OTP Ready'
                           : isRequestingCashOtp
-                          ? 'Generating OTP…'
+                          ? IS_DEV_MODE
+                            ? 'Generating OTP…'
+                            : 'Completing…'
                           : 'Paid Cash / Offline UPI at Shop'}
                       </span>
                     </button>
@@ -1217,32 +1295,16 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
               )}
             </div>
 
-            {(activeOrder.status === 'ready' || isDelivered) &&
-              (activeOrder.isReviewed ? (
-                <div className="p-5 rounded-lg bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-900 dark:text-emerald-200">
-                  <span className="font-semibold text-sm block mb-0.5">
-                    You rated this experience {activeOrder.rating}/5 stars
-                  </span>
-                  {activeOrder.reviewComment
-                    ? `"${activeOrder.reviewComment}"`
-                    : 'Thank you for helping students discover verified printers.'}
-                </div>
-              ) : (
-                <PostOrderRatingModal
-                  order={activeOrder}
-                  onSubmitReview={(review) => {
-                    onSubmitReview?.(review);
-                    if (isDelivered) {
-                      setTimeout(() => onGoHomeRef.current(), 1200);
-                    }
-                  }}
-                  onDismiss={() => {
-                    if (isDelivered) {
-                      onGoHomeRef.current();
-                    }
-                  }}
-                />
-              ))}
+            {isDelivered && activeOrder.isReviewed && (
+              <div className="p-5 rounded-lg bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-900 dark:text-emerald-200">
+                <span className="font-semibold text-sm block mb-0.5">
+                  You rated this experience {activeOrder.rating}/5 stars
+                </span>
+                {activeOrder.reviewComment
+                  ? `"${activeOrder.reviewComment}"`
+                  : 'Thank you for helping students discover verified printers.'}
+              </div>
+            )}
           </div>
 
           {/* Right 5 Cols: Strict Private OTP / No-OTP Counter Info + Actions */}
@@ -1324,7 +1386,7 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
               )
             )}
 
-            {/* Celebratory delivery banner & auto-redirect countdown */}
+            {/* Celebratory delivery banner & auto-redirect */}
             {isDelivered && (
               <div className="p-4 sm:p-5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700/80 space-y-3">
                 <div className="flex items-center justify-between gap-3">
@@ -1334,18 +1396,25 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                     </div>
                     <div>
                       <h4 className="text-sm font-extrabold text-emerald-950 dark:text-emerald-100">
-                        Order Completed &amp; Delivered!
+                        Order Completed!
                       </h4>
                       <p className="text-xs text-emerald-800/85 dark:text-emerald-300">
                         {redirectCountdown !== null && redirectCountdown > 0
-                          ? `Redirecting to home in ${redirectCountdown}s…`
+                          ? 'Taking you home to share quick feedback…'
                           : 'Redirecting to home…'}
                       </p>
                     </div>
                   </div>
                   <button
                     type="button"
-                    onClick={onGoHome}
+                    onClick={() => {
+                      if (onOrderCompleted && activeOrder) {
+                        completedDispatchedIdRef.current = activeOrder.id;
+                        onOrderCompleted(activeOrder);
+                      } else {
+                        onGoHome();
+                      }
+                    }}
                     className="px-3.5 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer transition-colors shrink-0"
                   >
                     Go to Home Now
@@ -1396,8 +1465,8 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
               </div>
             )}
 
-            <div className={`grid gap-2.5 ${isCancelled ? 'grid-cols-1' : 'grid-cols-2'}`}>
-              {!isCancelled && (
+            <div className={`grid gap-2.5 ${isCancelled || isDelivered ? 'grid-cols-1' : 'grid-cols-2'}`}>
+              {!isCancelled && !isDelivered && (
                 <button
                   type="button"
                   onClick={() => setPostPayStep('choose_fulfillment')}

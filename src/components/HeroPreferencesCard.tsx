@@ -109,7 +109,7 @@ const PERIOD_META: Record<
   morning: {
     greeting: 'Good morning',
     label: 'Morning Desk',
-    subtitle: 'Zero-wait rack pickups open',
+    subtitle: 'Fast counter pickups open',
     gradientClass:
       'from-amber-200/40 via-orange-100/20 to-transparent dark:from-amber-500/25 dark:via-orange-500/10 dark:to-transparent',
     accentTextClass: 'text-amber-900 dark:text-amber-200',
@@ -119,7 +119,7 @@ const PERIOD_META: Record<
   afternoon: {
     greeting: 'Good afternoon',
     label: 'Midday Rush',
-    subtitle: 'Zero-wait rack pickups open',
+    subtitle: 'Fast counter pickups open',
     gradientClass:
       'from-sky-200/40 via-teal-100/20 to-transparent dark:from-sky-500/20 dark:via-teal-500/10 dark:to-transparent',
     accentTextClass: 'text-teal-900 dark:text-teal-200',
@@ -129,7 +129,7 @@ const PERIOD_META: Record<
   evening: {
     greeting: 'Good evening',
     label: 'Evening Session',
-    subtitle: 'Zero-wait rack pickups open',
+    subtitle: 'Fast counter pickups open',
     gradientClass:
       'from-rose-950/35 via-orange-900/15 to-transparent dark:from-rose-950/45 dark:via-orange-900/20 dark:to-transparent',
     accentTextClass: 'text-amber-200 dark:text-amber-200',

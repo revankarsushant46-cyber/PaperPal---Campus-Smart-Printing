@@ -247,7 +247,7 @@ export const ShopDetailsView: React.FC<ShopDetailsViewProps> = ({
                         </span>
                       </div>
                       <p className="text-xs text-slate-500 dark:text-slate-400">
-                        From {userLocation?.label} · {shop.rackCount} zero-wait pickup racks
+                        From {userLocation?.label} · Fast counter pickup ready
                       </p>
                     </>
                   ) : (

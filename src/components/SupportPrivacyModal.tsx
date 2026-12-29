@@ -105,7 +105,7 @@ const PRIVACY_SECTIONS = [
     icon: UserCheck,
     content: [
       'To authenticate your account via Google Sign-In or one-time 6-digit verification codes (OTP), prevent unauthorized logins, and enforce strict separation between Student and Shop Owner accounts.',
-      'To route print jobs to your chosen shop, calculate transparent exact-decimal pricing and bulk savings, track zero-wait rack pickups, and coordinate escrow-protected settlements.',
+      'To route print jobs to your chosen shop, calculate transparent exact-decimal pricing and bulk savings, track fast counter pickups, and coordinate escrow-protected settlements.',
       'To investigate print defects, billing questions, security events, and support requests submitted to paperpalzerowaitprints@gmail.com.',
       'We never sell, rent, or trade your personal information to advertisers or third-party data brokers.',
     ],

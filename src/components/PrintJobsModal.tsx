@@ -15,9 +15,11 @@ import {
   FileText,
   Receipt,
   ShieldCheck,
+  Star,
 } from 'lucide-react';
 import { formatRupees } from '../utils/pricing';
 import { getEscrowStatusLabel, shouldShowPickupOtp } from '../utils/escrow';
+import { PostOrderRatingModal } from './PostOrderRatingModal';
 
 interface PrintJobsModalProps {
   isOpen: boolean;
@@ -25,6 +27,7 @@ interface PrintJobsModalProps {
   onClose: () => void;
   onTrackOrder: (order: Order) => void;
   onStartPrint: () => void;
+  onSubmitReview?: (order: Order, review: { rating: number; comment?: string; tags?: string[] }) => void;
 }
 
 const STATUS_META: Record<
@@ -236,6 +239,7 @@ export const PrintJobsModal: React.FC<PrintJobsModalProps> = ({
   onClose,
   onTrackOrder,
   onStartPrint,
+  onSubmitReview,
 }) => {
   const { ongoingOrders, pastOrders } = useMemo(() => {
     const ongoing: Order[] = [];
@@ -253,15 +257,39 @@ export const PrintJobsModal: React.FC<PrintJobsModalProps> = ({
   const [tab, setTab] = useState<'ongoing' | 'past'>(
     ongoingOrders.length > 0 ? 'ongoing' : 'past'
   );
-  const [receiptOrder, setReceiptOrder] = useState<Order | null>(null);
+  const [receiptOrderId, setReceiptOrderId] = useState<string | null>(null);
+  const [ratingOrder, setRatingOrder] = useState<Order | null>(null);
+
+  const receiptOrder = useMemo(
+    () => (receiptOrderId ? orders.find((o) => o.id === receiptOrderId) || null : null),
+    [orders, receiptOrderId]
+  );
 
   // Sync default tab smoothly whenever modal opens or ongoing count changes from 0 -> >0
   React.useEffect(() => {
     if (isOpen) {
       setTab(ongoingOrders.length > 0 ? 'ongoing' : 'past');
-      setReceiptOrder(null);
+      setReceiptOrderId(null);
+      setRatingOrder(null);
     }
   }, [isOpen, ongoingOrders.length]);
+
+  // Layered Escape key handling: rating modal -> receipt modal -> print jobs modal
+  React.useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (ratingOrder) {
+        setRatingOrder(null);
+      } else if (receiptOrderId) {
+        setReceiptOrderId(null);
+      } else {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, ratingOrder, receiptOrderId, onClose]);
 
   const visibleOrders = tab === 'ongoing' ? ongoingOrders : pastOrders;
 
@@ -497,30 +525,48 @@ export const PrintJobsModal: React.FC<PrintJobsModalProps> = ({
                                 )}
                               </span>
                             )}
+                            {order.status === 'delivered' && order.isReviewed && (
+                              <span className="inline-flex items-center gap-1 font-bold text-amber-600 dark:text-amber-400 tabular-nums">
+                                <Star className="w-3 h-3 fill-current" />
+                                <span>{order.rating || 5}/5</span>
+                              </span>
+                            )}
                           </div>
 
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (isOngoing) {
-                                onTrackOrder(order);
-                              } else {
-                                setReceiptOrder(order);
-                              }
-                            }}
-                            className={`px-3 py-1.5 rounded-md text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer btn-press-sm ${
-                              isOngoing
-                                ? 'bg-teal-600 hover:bg-teal-700 dark:bg-teal-400 dark:hover:bg-teal-300 text-white dark:text-slate-950'
-                                : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-teal-500'
-                            }`}
-                          >
-                            <span>{isOngoing ? 'Track Order' : 'View Receipt'}</span>
-                            {isOngoing ? (
-                              <ArrowRight className="w-3.5 h-3.5" />
-                            ) : (
-                              <Receipt className="w-3.5 h-3.5" />
+                          <div className="flex items-center gap-2">
+                            {order.status === 'delivered' && !order.isReviewed && onSubmitReview && (
+                              <button
+                                type="button"
+                                onClick={() => setRatingOrder(order)}
+                                className="px-3 py-1.5 rounded-md text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer btn-press-sm bg-teal-600 hover:bg-teal-700 dark:bg-teal-400 dark:hover:bg-teal-300 text-white dark:text-slate-950"
+                              >
+                                <Star className="w-3.5 h-3.5" />
+                                <span>Rate</span>
+                              </button>
                             )}
-                          </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (isOngoing) {
+                                  onTrackOrder(order);
+                                } else {
+                                  setReceiptOrderId(order.id);
+                                }
+                              }}
+                              className={`px-3 py-1.5 rounded-md text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer btn-press-sm ${
+                                isOngoing
+                                  ? 'bg-teal-600 hover:bg-teal-700 dark:bg-teal-400 dark:hover:bg-teal-300 text-white dark:text-slate-950'
+                                  : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-teal-500'
+                              }`}
+                            >
+                              <span>{isOngoing ? 'Track Order' : 'View Receipt'}</span>
+                              {isOngoing ? (
+                                <ArrowRight className="w-3.5 h-3.5" />
+                              ) : (
+                                <Receipt className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          </div>
                         </div>
                       </div>
                     );
@@ -537,7 +583,7 @@ export const PrintJobsModal: React.FC<PrintJobsModalProps> = ({
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
                   className="absolute inset-0 z-20 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-xs"
-                  onClick={() => setReceiptOrder(null)}
+                  onClick={() => setReceiptOrderId(null)}
                 >
                   <motion.div
                     initial={{ opacity: 0, scale: 0.94, y: 10 }}
@@ -669,14 +715,99 @@ export const PrintJobsModal: React.FC<PrintJobsModalProps> = ({
                         )}
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => setReceiptOrder(null)}
-                        className="w-full py-2.5 rounded-lg bg-slate-900 dark:bg-teal-400 text-white dark:text-slate-950 font-bold text-xs cursor-pointer btn-press-sm"
-                      >
-                        Close Receipt
-                      </button>
+                      {receiptOrder.status === 'delivered' && receiptOrder.isReviewed && (
+                        <div className="rounded-lg bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/70 p-3 text-xs space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-amber-900 dark:text-amber-200">
+                              Your Rating
+                            </span>
+                            <span className="inline-flex items-center gap-0.5 text-amber-500 dark:text-amber-400">
+                              {[1, 2, 3, 4, 5].map((star) => (
+                                <Star
+                                  key={star}
+                                  className={`w-3.5 h-3.5 ${
+                                    star <= (receiptOrder.rating || 5)
+                                      ? 'fill-current'
+                                      : 'opacity-30'
+                                  }`}
+                                />
+                              ))}
+                              <span className="ml-1 font-bold tabular-nums text-amber-900 dark:text-amber-200">
+                                {receiptOrder.rating || 5}/5
+                              </span>
+                            </span>
+                          </div>
+                          {receiptOrder.reviewComment && (
+                            <p className="text-[11px] text-amber-900/85 dark:text-amber-200/85 italic">
+                              &ldquo;{receiptOrder.reviewComment}&rdquo;
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="flex items-center gap-2">
+                        {receiptOrder.status === 'delivered' &&
+                          !receiptOrder.isReviewed &&
+                          onSubmitReview && (
+                            <button
+                              type="button"
+                              onClick={() => setRatingOrder(receiptOrder)}
+                              className="flex-1 py-2.5 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-teal-400 dark:hover:bg-teal-300 text-white dark:text-slate-950 font-bold text-xs cursor-pointer btn-press-sm inline-flex items-center justify-center gap-1.5"
+                            >
+                              <Star className="w-3.5 h-3.5" />
+                              <span>Rate Order</span>
+                            </button>
+                          )}
+                        <button
+                          type="button"
+                          onClick={() => setReceiptOrderId(null)}
+                          className={`${
+                            receiptOrder.status === 'delivered' &&
+                            !receiptOrder.isReviewed &&
+                            onSubmitReview
+                              ? 'px-4'
+                              : 'w-full'
+                          } py-2.5 rounded-lg bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white font-bold text-xs cursor-pointer btn-press-sm`}
+                        >
+                          Close Receipt
+                        </button>
+                      </div>
                     </div>
+                  </motion.div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            {/* Feedback & Rating Overlay inside Print Jobs Modal */}
+            <AnimatePresence>
+              {ratingOrder && onSubmitReview && (
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="absolute inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs overflow-y-auto"
+                  onClick={() => setRatingOrder(null)}
+                >
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.95, y: 12 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.96, y: 8 }}
+                    transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                    onClick={(e) => e.stopPropagation()}
+                    className="w-full max-w-lg"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Rate completed order"
+                  >
+                    <PostOrderRatingModal
+                      order={ratingOrder}
+                      title="Rate Past Order"
+                      onSubmitReview={(review) => {
+                        onSubmitReview(ratingOrder, review);
+                        setRatingOrder(null);
+                      }}
+                      onDismiss={() => setRatingOrder(null)}
+                    />
                   </motion.div>
                 </motion.div>
               )}

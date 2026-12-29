@@ -93,7 +93,7 @@ const PHASE_ART: Record<
     eyebrow: 'Step 1 of 3 · Identity & Escrow',
     title: 'Bring your print shop online in 60 seconds.',
     description:
-      'Accept pre-flight checked jobs, assign zero-wait pickup racks, and receive automated 24-hour escrow settlements with zero UPI screenshot friction.',
+      'Accept pre-flight checked jobs, manage quick counter pickups, and receive automated 24-hour escrow settlements with zero UPI screenshot friction.',
     alt: 'Origami campus print shop model',
   },
   2: {
