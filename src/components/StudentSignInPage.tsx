@@ -19,6 +19,7 @@ import {
 import type { UserProfile, PlaceSelection, GeoCoords } from '../types';
 import { OtpVerifyField } from './OtpVerifyField';
 import { AddressAutocompleteInput } from './AddressAutocompleteInput';
+import { AuthTopBar } from './AuthTopBar';
 import origamiStudentPortal from '../assets/images/origami_student_portal_1798382008014.jpg';
 import origamiPrintShop from '../assets/images/origami_print_shop_1798286093124.jpg';
 
@@ -31,6 +32,8 @@ interface StudentSignInPageProps {
   onComplete: (profile: UserProfile, sessionToken?: string) => void;
   onBackToLanding: () => void;
   onSwitchToShopOS: () => void;
+  onOpenSupport?: () => void;
+  onOpenPrivacy?: () => void;
 }
 
 type StudentPhase = 1 | 2;
@@ -45,6 +48,8 @@ export const StudentSignInPage: React.FC<StudentSignInPageProps> = ({
   onComplete,
   onBackToLanding,
   onSwitchToShopOS,
+  onOpenSupport,
+  onOpenPrivacy,
 }) => {
   const [authMode, setAuthMode] = useState<AuthMode>('signup');
   const [phase, setPhase] = useState<StudentPhase>(1);
@@ -128,6 +133,7 @@ export const StudentSignInPage: React.FC<StudentSignInPageProps> = ({
     try {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           role: 'student',
@@ -232,6 +238,7 @@ export const StudentSignInPage: React.FC<StudentSignInPageProps> = ({
       try {
         const res = await fetch('/api/auth/register', {
           method: 'POST',
+          credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             role: 'student',
@@ -310,14 +317,19 @@ export const StudentSignInPage: React.FC<StudentSignInPageProps> = ({
 
   return (
     <div className="min-h-screen w-full bg-white dark:bg-[#0d171f] text-slate-900 dark:text-slate-100">
+      <AuthTopBar
+        onBackToLanding={onBackToLanding}
+        onOpenSupport={onOpenSupport}
+        onOpenPrivacy={onOpenPrivacy}
+      />
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ duration: 0.25, ease: 'easeOut' }}
-        className="w-full min-h-screen grid grid-cols-1 lg:grid-cols-12"
+        className="w-full min-h-screen pt-16 grid grid-cols-1 lg:grid-cols-12"
       >
         {/* LEFT PARTITION: Full-Bleed Origami Student Artwork */}
-        <div className="lg:col-span-5 xl:col-span-6 relative overflow-hidden bg-[#0a1d24] flex flex-col justify-between p-6 sm:p-10 lg:p-12 min-h-[280px] lg:min-h-screen">
+        <div className="lg:col-span-5 xl:col-span-6 relative overflow-hidden bg-[#0a1d24] flex flex-col justify-between p-6 sm:p-10 lg:p-12 min-h-[280px] lg:min-h-[calc(100vh-4rem)]">
           <AnimatePresence mode="wait">
             <motion.img
               key={`student-art-${phase}-${authMode}`}
@@ -336,18 +348,11 @@ export const StudentSignInPage: React.FC<StudentSignInPageProps> = ({
             className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#051218]/96 via-[#06181f]/68 to-[#071c22]/52"
           />
 
-          {/* Brand & Back button */}
+          {/* Top role badge (Back button lives exclusively in the top notch) */}
           <div className="relative z-10 flex items-center justify-between gap-3">
-            <button
-              type="button"
-              onClick={onBackToLanding}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-950/45 hover:bg-slate-950/70 border border-white/20 text-white text-xs font-semibold backdrop-blur-md cursor-pointer transition-colors"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Home</span>
-            </button>
-            <span className="text-lg font-extrabold tracking-tight font-baloo text-white">
-              Paper<span className="text-cyan-300">Pal</span>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-950/45 border border-white/20 text-cyan-200 text-[11px] font-bold uppercase tracking-[0.14em] backdrop-blur-md">
+              <GraduationCap className="w-3.5 h-3.5" />
+              <span>Student Portal</span>
             </span>
           </div>
 

@@ -424,12 +424,12 @@ export const ShopOwnerDashboard: React.FC<ShopOwnerDashboardProps> = ({
               </button>
             )}
 
-            {canDeleteAccount && onRequestDeleteAccount && (
+            {onRequestDeleteAccount && (
               <button
                 type="button"
                 onClick={onRequestDeleteAccount}
                 className="px-3 py-2 rounded-md bg-rose-500/20 hover:bg-rose-500/35 backdrop-blur-md border border-rose-300/35 text-xs font-semibold text-rose-100 transition-colors flex items-center gap-1.5 cursor-pointer"
-                title="Delete shop owner account permanently"
+                title={canDeleteAccount ? 'Delete shop owner account permanently' : 'Demo shops cannot be permanently deleted'}
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Delete Shop</span>
@@ -536,7 +536,10 @@ export const ShopOwnerDashboard: React.FC<ShopOwnerDashboardProps> = ({
       {/* Main 2-Column Command Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* LEFT 8 Cols: Live Print Jobs Queue */}
-        <div className="lg:col-span-8 bg-white dark:bg-[#0e1820] rounded-lg border border-slate-200/90 dark:border-slate-800 p-5 sm:p-6 space-y-5">
+        <div
+          id="shop-live-queue"
+          className="scroll-mt-24 lg:col-span-8 bg-white dark:bg-[#0e1820] rounded-lg border border-slate-200/90 dark:border-slate-800 p-5 sm:p-6 space-y-5"
+        >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
             <div>
               <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900 dark:text-white">

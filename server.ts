@@ -5,7 +5,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, Type } from '@google/genai';
 import { createOtpService, normalizeOtpTarget } from './server/otpService.ts';
-import { createAccountStore } from './server/accountStore.ts';
+import { createAccountStore, SESSION_TTL_MS } from './server/accountStore.ts';
 import crypto from 'node:crypto';
 import {
   getActiveEmailProvider,
@@ -58,12 +58,94 @@ const accountStore = createAccountStore({
   secret: process.env.OTP_SECRET,
 });
 
+const SESSION_COOKIE_NAME = 'paperpal_session';
+
+function parseCookies(req: Request): Record<string, string> {
+  const raw = req.headers.cookie;
+  const out: Record<string, string> = {};
+  if (typeof raw !== 'string' || !raw) return out;
+  for (const part of raw.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    try {
+      out[key] = decodeURIComponent(val);
+    } catch {
+      out[key] = val;
+    }
+  }
+  return out;
+}
+
+function isHttpsRequest(req: Request): boolean {
+  const proto = req.headers['x-forwarded-proto'];
+  if (typeof proto === 'string' && proto.split(',')[0].trim() === 'https') return true;
+  return Boolean(req.secure || IS_STRICT_PROD);
+}
+
+function setSessionCookie(req: Request, res: Response, token: string): void {
+  const maxAgeSec = Math.floor(SESSION_TTL_MS / 1000);
+  const encoded = encodeURIComponent(token);
+  if (isHttpsRequest(req)) {
+    res.setHeader(
+      'Set-Cookie',
+      `${SESSION_COOKIE_NAME}=${encoded}; Path=/; Max-Age=${maxAgeSec}; HttpOnly; Secure; SameSite=None; Partitioned`
+    );
+  } else {
+    res.setHeader(
+      'Set-Cookie',
+      `${SESSION_COOKIE_NAME}=${encoded}; Path=/; Max-Age=${maxAgeSec}; HttpOnly; SameSite=Lax`
+    );
+  }
+}
+
+function clearSessionCookie(req: Request, res: Response): void {
+  if (isHttpsRequest(req)) {
+    res.setHeader(
+      'Set-Cookie',
+      `${SESSION_COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=None; Partitioned`
+    );
+  } else {
+    res.setHeader(
+      'Set-Cookie',
+      `${SESSION_COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`
+    );
+  }
+}
+
 function extractBearerToken(req: Request): string | null {
   const header = req.headers.authorization;
   if (typeof header !== 'string') return null;
   if (!header.startsWith('Bearer ')) return null;
   const token = header.slice(7).trim();
   return token || null;
+}
+
+function extractSessionToken(req: Request): { token: string | null; viaCookie: boolean } {
+  const bearer = extractBearerToken(req);
+  if (bearer) return { token: bearer, viaCookie: false };
+  const cookies = parseCookies(req);
+  const cookieToken = cookies[SESSION_COOKIE_NAME];
+  return { token: cookieToken || null, viaCookie: Boolean(cookieToken) };
+}
+
+function isSameOriginRequest(req: Request): boolean {
+  const origin = req.headers.origin;
+  if (!origin || typeof origin !== 'string') {
+    return req.headers['x-requested-with'] === 'fetch' || !req.headers.cookie;
+  }
+  try {
+    const originHost = new URL(origin).host;
+    const forwardedHost =
+      typeof req.headers['x-forwarded-host'] === 'string'
+        ? req.headers['x-forwarded-host'].split(',')[0].trim()
+        : '';
+    const hostHeader = typeof req.headers.host === 'string' ? req.headers.host.trim() : '';
+    return originHost === forwardedHost || originHost === hostHeader;
+  } catch {
+    return false;
+  }
 }
 
 // In-memory shared state for orders and shop settlements
@@ -373,7 +455,13 @@ app.post('/api/auth/register', (req: Request, res: Response) => {
     shopName: typeof shopName === 'string' ? shopName : undefined,
     deliveryAddress: typeof deliveryAddress === 'string' ? deliveryAddress : undefined,
   });
-  return res.status(result.status).json(result);
+  if (result.ok && result.sessionToken) {
+    setSessionCookie(req, res, result.sessionToken);
+  }
+  return res.status(result.status).json({
+    ...result,
+    ...(result.ok ? { sessionExpiresAt: Date.now() + SESSION_TTL_MS } : {}),
+  });
 });
 
 // Log in strictly for EXISTING Student or Shop Owner accounts (email OR phone verified)
@@ -408,27 +496,49 @@ app.post('/api/auth/login', (req: Request, res: Response) => {
     emailVerified,
     phoneVerified,
   });
-  return res.status(result.status).json(result);
+  if (result.ok && result.sessionToken) {
+    setSessionCookie(req, res, result.sessionToken);
+  }
+  return res.status(result.status).json({
+    ...result,
+    ...(result.ok ? { sessionExpiresAt: Date.now() + SESSION_TTL_MS } : {}),
+  });
 });
 
 app.get('/api/auth/me', (req: Request, res: Response) => {
-  const account = accountStore.verifySession(extractBearerToken(req));
-  if (!account) {
+  const { token } = extractSessionToken(req);
+  const verified = accountStore.verifySessionWithMeta(token);
+  if (!verified) {
     return res.status(401).json({ ok: false, message: 'Not signed in.' });
   }
-  return res.json({ ok: true, account });
+  return res.json({
+    ok: true,
+    account: verified.account,
+    sessionExpiresAt: verified.expiresAt,
+  });
 });
 
 app.post('/api/auth/logout', (req: Request, res: Response) => {
-  accountStore.logout(extractBearerToken(req));
+  const { token, viaCookie } = extractSessionToken(req);
+  if (viaCookie && !isSameOriginRequest(req)) {
+    return res.status(403).json({ ok: false, message: 'Forbidden origin.' });
+  }
+  accountStore.logout(token);
+  clearSessionCookie(req, res);
   return res.json({ ok: true, message: 'Logged out successfully.' });
 });
 
 app.post('/api/auth/account/delete', (req: Request, res: Response) => {
-  const token = extractBearerToken(req);
+  const { token, viaCookie } = extractSessionToken(req);
+  if (viaCookie && !isSameOriginRequest(req)) {
+    return res.status(403).json({ ok: false, message: 'Forbidden origin.' });
+  }
   const result = accountStore.deleteAccount(token);
-  if (result.ok && result.deletedShopId) {
-    registeredShops = registeredShops.filter((s) => s.id !== result.deletedShopId);
+  if (result.ok) {
+    clearSessionCookie(req, res);
+    if (result.deletedShopId) {
+      registeredShops = registeredShops.filter((s) => s.id !== result.deletedShopId);
+    }
   }
   return res.status(result.status).json(result);
 });

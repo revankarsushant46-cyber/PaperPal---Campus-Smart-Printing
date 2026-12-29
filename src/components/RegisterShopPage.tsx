@@ -26,6 +26,7 @@ import {
 import { Shop, PrintType } from '../types';
 import { OtpVerifyField } from './OtpVerifyField';
 import { AddressAutocompleteInput } from './AddressAutocompleteInput';
+import { AuthTopBar } from './AuthTopBar';
 import origamiPrintShop from '../assets/images/origami_print_shop_1798286093124.jpg';
 import origamiShopServices from '../assets/images/origami_shop_services_1798363176275.jpg';
 import origamiShopSchedule from '../assets/images/origami_shop_schedule_1798363174511.jpg';
@@ -36,6 +37,9 @@ interface RegisterShopPageProps {
   onShopOwnerLogin?: (session: { name: string; email: string; shopId?: string; sessionToken: string }) => void;
   onExploreDemoShop: () => void;
   onBackToStudent: () => void;
+  onBackToLanding?: () => void;
+  onOpenSupport?: () => void;
+  onOpenPrivacy?: () => void;
   showDevDemoOwner?: boolean;
   onDemoShopkeeperSignIn?: () => void;
 }
@@ -134,6 +138,9 @@ export const RegisterShopPage: React.FC<RegisterShopPageProps> = ({
   onShopOwnerLogin,
   onExploreDemoShop,
   onBackToStudent,
+  onBackToLanding,
+  onOpenSupport,
+  onOpenPrivacy,
   showDevDemoOwner = false,
   onDemoShopkeeperSignIn,
 }) => {
@@ -214,6 +221,7 @@ export const RegisterShopPage: React.FC<RegisterShopPageProps> = ({
     try {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           role: 'shop_owner',
@@ -423,6 +431,7 @@ export const RegisterShopPage: React.FC<RegisterShopPageProps> = ({
     try {
       const regRes = await fetch('/api/auth/register', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           role: 'shop_owner',
@@ -511,15 +520,20 @@ export const RegisterShopPage: React.FC<RegisterShopPageProps> = ({
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 14 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3, ease: 'easeOut' }}
-      className="w-full"
-    >
-      <div className="relative rounded-lg border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0d171f] shadow-[0_18px_50px_-24px_rgba(15,23,42,0.3)] grid grid-cols-1 lg:grid-cols-12 min-h-[650px]">
+    <div className="min-h-screen w-full bg-white dark:bg-[#0d171f] text-slate-900 dark:text-slate-100">
+      <AuthTopBar
+        onBackToLanding={onBackToLanding || onBackToStudent}
+        onOpenSupport={onOpenSupport}
+        onOpenPrivacy={onOpenPrivacy}
+      />
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.25, ease: 'easeOut' }}
+        className="w-full min-h-screen pt-16 grid grid-cols-1 lg:grid-cols-12"
+      >
         {/* LEFT PARTITION: Cross-fading Origami Artwork per Onboarding Phase */}
-        <div className="lg:col-span-5 xl:col-span-6 relative overflow-hidden rounded-t-lg lg:rounded-tr-none lg:rounded-l-lg bg-[#ebe7da] dark:bg-[#0a1d24] flex flex-col justify-between p-6 sm:p-8 lg:p-10 min-h-[300px] lg:min-h-[650px]">
+        <div className="lg:col-span-5 xl:col-span-6 relative overflow-hidden bg-[#ebe7da] dark:bg-[#0a1d24] flex flex-col justify-between p-6 sm:p-10 lg:p-12 min-h-[300px] lg:min-h-[calc(100vh-4rem)]">
           <AnimatePresence mode="wait">
             <motion.img
               key={`art-${phase}`}
@@ -1381,7 +1395,7 @@ export const RegisterShopPage: React.FC<RegisterShopPageProps> = ({
             )}
           </AnimatePresence>
         </div>
-      </div>
-    </motion.div>
+      </motion.div>
+    </div>
   );
 };

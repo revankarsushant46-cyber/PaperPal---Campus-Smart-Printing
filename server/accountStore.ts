@@ -26,7 +26,7 @@ export interface AccountAuthResult {
   deletedShopId?: string;
 }
 
-const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+export const SESSION_TTL_MS = 14 * 24 * 60 * 60 * 1000; // 14 days (2 weeks)
 
 export function createAccountStore(options?: { secret?: string; now?: () => number }) {
   const secret = options?.secret || crypto.randomBytes(32).toString('hex');
@@ -62,7 +62,9 @@ export function createAccountStore(options?: { secret?: string; now?: () => numb
     return `${payload}.${sig}`;
   };
 
-  function verifySession(token: string | undefined | null): AccountRecord | null {
+  function verifySessionWithMeta(
+    token: string | undefined | null
+  ): { account: AccountRecord; expiresAt: number } | null {
     if (!token || typeof token !== 'string' || !token.includes('.')) return null;
     if (revokedTokens.has(token)) return null;
     const [payloadB64, sigB64] = token.split('.');
@@ -73,13 +75,17 @@ export function createAccountStore(options?: { secret?: string; now?: () => numb
     if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
     try {
       const parsed = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
-      if (typeof parsed.exp === 'number' && nowFn() > parsed.exp) return null;
+      if (typeof parsed.exp !== 'number' || nowFn() > parsed.exp) return null;
       if (typeof parsed.sub !== 'string') return null;
       const account = accountsById.get(parsed.sub);
-      return account ? { ...account } : null;
+      return account ? { account: { ...account }, expiresAt: parsed.exp } : null;
     } catch {
       return null;
     }
+  }
+
+  function verifySession(token: string | undefined | null): AccountRecord | null {
+    return verifySessionWithMeta(token)?.account ?? null;
   }
 
   function findAccount(role: OtpRole, emailRaw?: string, phoneRaw?: string): AccountRecord | null {
@@ -287,6 +293,7 @@ export function createAccountStore(options?: { secret?: string; now?: () => numb
     login,
     checkExists,
     verifySession,
+    verifySessionWithMeta,
     updateAccountShop,
     logout,
     deleteAccount,
