@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   ArrowRight,
+  ArrowDown,
   Clock,
   FileText,
   ShieldCheck,
@@ -26,6 +27,7 @@ import {
 import paperTextureImg from '../assets/images/paper_crease_texture_1790502350173.jpg';
 import origamiPrinterImg from '../assets/images/origami_printer_art_1797886168686.jpg';
 import { PolyPaperCanvas } from './PolyPaperCanvas';
+import { OrigamiStorySlideshow } from './OrigamiStorySlideshow';
 
 interface SplashScreenProps {
   onStart: () => void;
@@ -161,6 +163,13 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
+
+  const handleExplore = () => {
+    const target = document.getElementById('problem-to-solution');
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
 
   return (
     <div className="min-h-dvh w-full relative bg-[#f6f4ef] dark:bg-[#0b1217] text-slate-900 dark:text-slate-100 flex flex-col overflow-x-clip">
@@ -315,33 +324,15 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
                 Eliminate the 8:45 AM xerox rush with zero-wait rack pickups, subsidized bulk-print pricing, pre-flight document checks, and quick-commerce hostel delivery.
               </p>
 
-              {/* Primary CTA + Role Links */}
-              <div className="pt-2 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3">
+              {/* Single Explore CTA that scrolls to the Problem → Solution origami slideshow */}
+              <div className="pt-2 flex items-center">
                 <button
                   type="button"
-                  onClick={onStart}
-                  className="px-7 py-3.5 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 font-semibold text-sm btn-press flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+                  onClick={handleExplore}
+                  className="px-7 py-3.5 rounded-lg bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 font-semibold text-sm btn-press inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap transition-colors"
                 >
-                  <span>Get Started</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onSelectRole('student')}
-                  className="px-5 py-3.5 rounded-lg border border-slate-900/15 dark:border-slate-700 bg-white/80 dark:bg-slate-900/75 hover:bg-white dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 font-medium text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors whitespace-nowrap"
-                >
-                  <GraduationCap className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-                  <span>Continue as Student</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onSelectRole('shop_owner')}
-                  className="px-5 py-3.5 rounded-lg border border-slate-900/15 dark:border-slate-700 bg-white/80 dark:bg-slate-900/75 hover:bg-white dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 font-medium text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors whitespace-nowrap"
-                >
-                  <Store className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-                  <span>Open Shop OS</span>
+                  <span>Explore</span>
+                  <ArrowDown className="w-4 h-4" />
                 </button>
               </div>
 
@@ -378,6 +369,9 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
             </div>
           </div>
         </section>
+
+        {/* 1A. Additional Slide: Origami Problem-to-Solution Slideshow */}
+        <OrigamiStorySlideshow />
 
         {/* 1B. Full-Width Stacked Showcase Band: Smooth Low-Poly Animated Folded-Paper Mesh */}
         <section className="w-full relative overflow-hidden bg-[#08151d] border-b border-slate-900/10 dark:border-slate-800">
