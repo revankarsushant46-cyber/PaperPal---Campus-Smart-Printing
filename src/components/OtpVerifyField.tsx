@@ -174,10 +174,12 @@ export const OtpVerifyField: React.FC<OtpVerifyFieldProps> = ({
             <Send className="w-3 h-3" />
           )}
           <span>
-            {loadingSend || loadingVerify
-              ? 'Generating & verifying key…'
+            {loadingSend
+              ? 'Sending code…'
+              : loadingVerify
+              ? 'Verifying…'
               : cooldown > 0
-              ? `Wait ${cooldown}s to regenerate`
+              ? `Wait ${cooldown}s to resend`
               : otpSent
               ? `Resend ${channel} OTP`
               : `Verify ${channel}`}

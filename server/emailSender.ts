@@ -8,7 +8,7 @@ export interface EmailSendResult {
   error?: string;
 }
 
-const DEFAULT_FROM_EMAIL = 'nemocustomcare@gmail.com';
+const DEFAULT_FROM_EMAIL = 'paperpalzerowaitprints@gmail.com';
 const DEFAULT_FROM_NAME = 'PaperPal Campus Printing';
 
 function escapeHtml(raw: string): string {

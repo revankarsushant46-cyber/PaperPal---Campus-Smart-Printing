@@ -176,7 +176,7 @@ app.post('/api/auth/otp/send', async (req: Request, res: Response) => {
   const { channel, target, role } = req.body || {};
   const normalizedChannel = channel === 'phone' ? 'phone' : 'email';
   const normalizedRole = role === 'shop_owner' ? 'shop_owner' : 'student';
-  const result = otpService.sendOtp({
+  const { result, serverCode } = otpService.issueOtpForDelivery({
     channel: normalizedChannel,
     target: typeof target === 'string' ? target : '',
     role: normalizedRole,
@@ -187,13 +187,18 @@ app.post('/api/auth/otp/send', async (req: Request, res: Response) => {
   }
 
   // If a real email provider is configured (Encharge / Resend / Gmail SMTP), deliver the real 6-digit code
-  if (normalizedChannel === 'email' && activeEmailProvider !== 'none' && result.target && result.previewCode) {
+  if (normalizedChannel === 'email' && activeEmailProvider !== 'none' && result.target && serverCode) {
     const emailResult = await sendVerificationEmail({
       to: result.target,
-      code: result.previewCode,
+      code: serverCode,
       role: normalizedRole,
     });
     if (!emailResult.sent) {
+      otpService.clearChallenge({
+        channel: normalizedChannel,
+        target: result.target,
+        role: normalizedRole,
+      });
       return res.status(502).json({
         ok: false,
         status: 502,

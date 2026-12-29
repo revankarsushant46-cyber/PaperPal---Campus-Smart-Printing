@@ -102,19 +102,25 @@ export function createOtpService(options?: {
     return `${payload}.${sig}`;
   };
 
-  function sendOtp(input: { channel: OtpChannel; target: string; role: OtpRole }): SendOtpResult {
+  function issueOtpForDelivery(input: {
+    channel: OtpChannel;
+    target: string;
+    role: OtpRole;
+  }): { result: SendOtpResult; serverCode?: string } {
     const channel: OtpChannel = input.channel === 'phone' ? 'phone' : 'email';
     const role: OtpRole = input.role === 'shop_owner' ? 'shop_owner' : 'student';
     const normalized = normalizeOtpTarget(channel, input.target);
 
     if (!normalized) {
       return {
-        ok: false,
-        status: 400,
-        message:
-          channel === 'email'
-            ? 'Enter a valid email address before requesting an OTP.'
-            : 'Enter a valid 10–15 digit phone number before requesting an OTP.',
+        result: {
+          ok: false,
+          status: 400,
+          message:
+            channel === 'email'
+              ? 'Enter a valid email address before requesting an OTP.'
+              : 'Enter a valid 10–15 digit phone number before requesting an OTP.',
+        },
       };
     }
 
@@ -125,21 +131,25 @@ export function createOtpService(options?: {
     if (existing && now - existing.lastSentAt < RESEND_COOLDOWN_MS) {
       const waitSec = Math.ceil((RESEND_COOLDOWN_MS - (now - existing.lastSentAt)) / 1000);
       return {
-        ok: false,
-        status: 429,
-        message: `Please wait ${waitSec}s before requesting another verification code.`,
+        result: {
+          ok: false,
+          status: 429,
+          message: `Please wait ${waitSec}s before requesting another verification code.`,
+        },
       };
     }
 
     const providerConfigured = channel === 'email' ? hasEmailProvider : hasSmsProvider;
     if (isProduction && !providerConfigured && !allowInstantHash) {
       return {
-        ok: false,
-        status: 503,
-        message:
-          channel === 'email'
-            ? 'Email verification provider is not configured on this production server.'
-            : 'SMS verification provider is not configured on this production server.',
+        result: {
+          ok: false,
+          status: 503,
+          message:
+            channel === 'email'
+              ? 'Email verification provider is not configured on this production server.'
+              : 'SMS verification provider is not configured on this production server.',
+        },
       };
     }
 
@@ -155,18 +165,21 @@ export function createOtpService(options?: {
     });
 
     if (providerConfigured) {
-      // Integration point for transactional email/SMS provider configured via server env vars.
+      // Keep the raw code strictly server-side for SMTP/API delivery; never include in HTTP JSON.
       return {
-        ok: true,
-        status: 200,
-        target: normalized,
-        expiresInSec: TTL_MS / 1000,
-        deliveryMode: 'provider',
-        hashKey,
-        message:
-          channel === 'email'
-            ? 'Verification code sent to your email address.'
-            : 'Verification code sent via SMS to your phone.',
+        serverCode: code,
+        result: {
+          ok: true,
+          status: 200,
+          target: normalized,
+          expiresInSec: TTL_MS / 1000,
+          deliveryMode: 'provider',
+          hashKey,
+          message:
+            channel === 'email'
+              ? 'Verification code sent to your email address.'
+              : 'Verification code sent via SMS to your phone.',
+        },
       };
     }
 
@@ -174,28 +187,46 @@ export function createOtpService(options?: {
       // Zero-cost backend hash verification mode: generates a unique HMAC hash key per request
       // and lets the browser complete verification automatically without paid Email/SMS APIs.
       return {
-        ok: true,
-        status: 200,
-        target: normalized,
-        expiresInSec: TTL_MS / 1000,
-        deliveryMode: 'instant_hash',
-        previewCode: code,
-        hashKey,
-        message: `Unique verification key generated (${hashKey}).`,
+        serverCode: code,
+        result: {
+          ok: true,
+          status: 200,
+          target: normalized,
+          expiresInSec: TTL_MS / 1000,
+          deliveryMode: 'instant_hash',
+          previewCode: code,
+          hashKey,
+          message: `Unique verification key generated (${hashKey}).`,
+        },
       };
     }
 
     // Strictly non-production fallback so OTP flows can be verified before provider keys are added
     return {
-      ok: true,
-      status: 200,
-      target: normalized,
-      expiresInSec: TTL_MS / 1000,
-      deliveryMode: 'dev_preview',
-      previewCode: code,
-      hashKey,
-      message: 'Dev preview OTP generated (configure provider API keys for live delivery).',
+      serverCode: code,
+      result: {
+        ok: true,
+        status: 200,
+        target: normalized,
+        expiresInSec: TTL_MS / 1000,
+        deliveryMode: 'dev_preview',
+        previewCode: code,
+        hashKey,
+        message: 'Dev preview OTP generated (configure provider API keys for live delivery).',
+      },
     };
+  }
+
+  function sendOtp(input: { channel: OtpChannel; target: string; role: OtpRole }): SendOtpResult {
+    return issueOtpForDelivery(input).result;
+  }
+
+  function clearChallenge(input: { channel: OtpChannel; target: string; role: OtpRole }): void {
+    const channel: OtpChannel = input.channel === 'phone' ? 'phone' : 'email';
+    const role: OtpRole = input.role === 'shop_owner' ? 'shop_owner' : 'student';
+    const normalized = normalizeOtpTarget(channel, input.target);
+    if (!normalized) return;
+    challenges.delete(makeKey(channel, role, normalized));
   }
 
   function verifyOtp(input: {
@@ -295,5 +326,5 @@ export function createOtpService(options?: {
     }
   }
 
-  return { sendOtp, verifyOtp, verifyReceiptToken };
+  return { sendOtp, issueOtpForDelivery, clearChallenge, verifyOtp, verifyReceiptToken };
 }

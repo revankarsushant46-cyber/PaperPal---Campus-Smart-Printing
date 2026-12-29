@@ -165,3 +165,51 @@ test('instant_hash mode generates unique keys each time, verifies once, and expi
   clock += 31 * 60 * 1000;
   assert.equal(svc.verifyReceiptToken(verified1.verificationToken!), null);
 });
+
+test('provider mode keeps OTP code server-side via issueOtpForDelivery and allows clearChallenge rollback', () => {
+  const svc = createOtpService({
+    secret: 'unit-test-provider-secret',
+    isProduction: true,
+    hasEmailProvider: true,
+    hasSmsProvider: false,
+  });
+
+  const { result, serverCode } = svc.issueOtpForDelivery({
+    channel: 'email',
+    target: 'student@rvce.edu.in',
+    role: 'student',
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.deliveryMode, 'provider');
+  assert.equal(result.previewCode, undefined);
+  assert.match(serverCode || '', /^[0-9]{6}$/);
+
+  // Verifying with the server-delivered code succeeds
+  const verified = svc.verifyOtp({
+    channel: 'email',
+    target: 'student@rvce.edu.in',
+    role: 'student',
+    code: serverCode!,
+  });
+  assert.equal(verified.ok, true);
+
+  // clearChallenge removes pending challenge so failed SMTP send can retry immediately
+  svc.issueOtpForDelivery({
+    channel: 'email',
+    target: 'retry@rvce.edu.in',
+    role: 'student',
+  });
+  svc.clearChallenge({
+    channel: 'email',
+    target: 'retry@rvce.edu.in',
+    role: 'student',
+  });
+  const retry = svc.issueOtpForDelivery({
+    channel: 'email',
+    target: 'retry@rvce.edu.in',
+    role: 'student',
+  });
+  assert.equal(retry.result.ok, true);
+});
+
