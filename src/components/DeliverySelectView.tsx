@@ -3,6 +3,7 @@ import { Shop, PrintPreferences, UploadedDoc, Order } from '../types';
 import { QuickCommerceLiveTrackingView } from './QuickCommerceLiveTrackingView';
 import { QuickCommerceHowItWorksModal } from './QuickCommerceHowItWorksModal';
 import { IS_PRODUCTION_MODE } from '../utils/envConfig';
+import { computeShopDistance, type UserLocationState } from '../utils/distance';
 import {
   PackageCheck,
   Bike,
@@ -20,6 +21,7 @@ interface DeliverySelectViewProps {
   shop: Shop;
   doc: UploadedDoc;
   preferences: PrintPreferences;
+  userLocation?: UserLocationState | null;
   onProceedToPayment: (deliveryMethod: 'pickup' | 'quick_commerce', deliveryFee: number) => void;
   onOpenDirections: () => void;
   onBack: () => void;
@@ -29,10 +31,12 @@ export const DeliverySelectView: React.FC<DeliverySelectViewProps> = ({
   shop,
   doc,
   preferences,
+  userLocation,
   onProceedToPayment,
   onOpenDirections,
   onBack,
 }) => {
+  const computedDistance = computeShopDistance(userLocation?.coords, shop.coords);
   const [selectedMethod, setSelectedMethod] = useState<'pickup' | 'quick_commerce'>('pickup');
   const [hostelDetails, setHostelDetails] = useState('Hostel Block B, Room 314');
   const [showLiveSimModal, setShowLiveSimModal] = useState<boolean>(false);
@@ -143,7 +147,9 @@ export const DeliverySelectView: React.FC<DeliverySelectViewProps> = ({
                 >
                   <span className="flex items-center gap-2 truncate">
                     <Navigation className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
-                    <span className="truncate">Walk ({shop.walkTime})</span>
+                    <span className="truncate">
+                      {computedDistance ? `Directions (${computedDistance.travelTimeLabel})` : 'Walking Directions'}
+                    </span>
                   </span>
                   <ExternalLink className="w-3 h-3 text-slate-400 shrink-0" />
                 </a>
@@ -182,7 +188,9 @@ export const DeliverySelectView: React.FC<DeliverySelectViewProps> = ({
               <Clock className="w-3.5 h-3.5" />
               Ready in ~4 mins
             </span>
-            <span className="truncate max-w-[60%]">{shop.address} ({shop.distance})</span>
+            <span className="truncate max-w-[60%]">
+              {computedDistance ? `${shop.address} (${computedDistance.distanceLabel})` : shop.address}
+            </span>
           </div>
         </div>
 

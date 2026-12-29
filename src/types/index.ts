@@ -31,6 +31,7 @@ export interface Shop {
   whatsapp: string;
   mapsQuery: string;
   upiId?: string;
+  coords?: GeoCoords;
 }
 
 export interface GeoCoords {
@@ -151,6 +152,13 @@ export interface UploadedDoc {
 
 export type OrderStatus = 'queued' | 'free_edit_hold' | 'printing' | 'ready' | 'delivered' | 'cancelled';
 
+export type EscrowStatus =
+  | 'held'
+  | 'cleared_app'
+  | 'cleared_cash'
+  | 'auto_settled_24h'
+  | 'refunded';
+
 export interface Order {
   id: string;
   orderNumber: string;
@@ -160,6 +168,8 @@ export interface Order {
   shopCoords?: GeoCoords;
   userEmail: string;
   userName: string;
+  ownerUserKey?: string;
+  isDemoOrder?: boolean;
   file: UploadedDoc;
   preferences: PrintPreferences;
   deliveryMethod: 'pickup' | 'quick_commerce';
@@ -170,7 +180,15 @@ export interface Order {
   status: OrderStatus;
   pickupRackNumber?: string;
   privacyEnvelope: boolean;
-  collectionOtp: string; // 4-digit dynamic OTP
+  collectionOtp: string; // 4-digit dynamic OTP (sensitive docs only, kept private to student)
+  cashClearOtp?: string; // 4-digit OTP (cash/offline UPI escrow clearance, pickup only, private to student)
+  hasSensitiveOtp?: boolean;
+  hasCashOtp?: boolean;
+  escrowStatus?: EscrowStatus;
+  escrowSetupMethod?: 'gpay' | 'phonepe' | 'paytm' | 'qr' | 'mandate';
+  escrowClearedAt?: string;
+  completedAt?: string;
+  cashPaymentRequested?: boolean;
   createdAt: string;
   estimatedReadyTime: string;
   upiTransactionId?: string;

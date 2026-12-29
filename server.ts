@@ -148,92 +148,162 @@ function isSameOriginRequest(req: Request): boolean {
   }
 }
 
-// In-memory shared state for orders and shop settlements
-// Strict production mode starts completely empty; dev mode seeds sample orders for testing.
-let globalOrders: any[] = IS_STRICT_PROD ? [] : [
-  {
-    id: 'ord-101',
-    orderNumber: 'PP-8492',
-    shopId: 'shop-1',
-    shopName: 'Jumbo Xerox (RVCE Main Gate)',
-    shopAddress: 'Main Gate, RVCE Main Rd, Mailasandra, Bengaluru 560059',
-    userEmail: 'student@campus.demo',
-    userName: 'Alex Verma',
-    file: {
-      id: 'doc-sample-1',
-      name: 'DSP_Lab_Report_Final.pdf',
-      size: '2.8 MB',
-      fileType: 'application/pdf',
-      pageCount: 16,
-      rotation: 0,
-      croppedBorders: false,
-      excludedPages: [],
-    },
-    preferences: {
-      printType: 'bw',
-      format: 'A4',
-      binding: 'staple',
-      copies: 1,
-      pageCount: 16,
-      isBulkMode: false,
-      isSensitive: false,
-    },
-    deliveryMethod: 'pickup',
-    deliveryFee: 0,
-    subtotal: 24.0,
-    bulkDiscount: 0,
-    totalAmount: 24.0,
-    status: 'printing',
-    pickupRackNumber: 'Rack #04',
-    privacyEnvelope: false,
-    collectionOtp: '7491',
-    createdAt: new Date(Date.now() - 6 * 60 * 1000).toISOString(),
-    estimatedReadyTime: 'In 3 mins',
-    upiTransactionId: 'UPI-98234871920',
-    canCancel: false,
-  },
-  {
-    id: 'ord-102',
-    orderNumber: 'PP-8493',
-    shopId: 'shop-1',
-    shopName: 'Jumbo Xerox (RVCE Main Gate)',
-    shopAddress: 'Main Gate, RVCE Main Rd, Mailasandra, Bengaluru 560059',
-    userEmail: 'priya.sharma@campus.edu',
-    userName: 'Priya Sharma',
-    file: {
-      id: 'doc-sample-2',
-      name: 'Aadhar_Card_and_Resume_Confidential.pdf',
-      size: '1.2 MB',
-      fileType: 'application/pdf',
-      pageCount: 3,
-      rotation: 0,
-      croppedBorders: true,
-      excludedPages: [],
-    },
-    preferences: {
-      printType: 'bw',
-      format: 'A4',
-      binding: 'none',
-      copies: 1,
-      pageCount: 3,
-      isBulkMode: false,
-      isSensitive: true,
-    },
-    deliveryMethod: 'pickup',
-    deliveryFee: 0,
-    subtotal: 4.5,
-    bulkDiscount: 0,
-    totalAmount: 4.5,
-    status: 'ready',
-    pickupRackNumber: 'Vault Tray #02',
-    privacyEnvelope: true,
-    collectionOtp: '4829',
-    createdAt: new Date(Date.now() - 18 * 60 * 1000).toISOString(),
-    estimatedReadyTime: 'Ready for Collection',
-    upiTransactionId: 'UPI-77192038192',
-    canCancel: false,
-  },
-];
+// In-memory shared state for orders and shop settlements — STRICTLY ISOLATED:
+// - `demoOrders`: shared across dev demo-student sessions (seeded with sample orders ONLY in dev).
+//   In strict production mode, public Demo Shop OS never reads live server orders at all.
+// - `realOrders`: real student & shopkeeper account orders (NEVER exposed to Demo Shop OS).
+const AUTO_SETTLE_MS = 24 * 60 * 60 * 1000;
+
+function generateCryptoOtp(): string {
+  return String(crypto.randomInt(1000, 10000));
+}
+
+function timingSafeEqualOtp(expected?: string, entered?: string): boolean {
+  if (typeof expected !== 'string' || typeof entered !== 'string') return false;
+  const a = Buffer.from(expected.trim(), 'utf8');
+  const b = Buffer.from(entered.trim(), 'utf8');
+  if (a.length === 0 || a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+function applyAutoSettle24h(order: any): any {
+  if (
+    order &&
+    order.status === 'delivered' &&
+    (!order.escrowStatus || order.escrowStatus === 'held') &&
+    order.completedAt
+  ) {
+    const completedMs = new Date(order.completedAt).getTime();
+    if (!Number.isNaN(completedMs) && Date.now() >= completedMs + AUTO_SETTLE_MS) {
+      order.escrowStatus = 'auto_settled_24h';
+      order.escrowClearedAt = new Date(completedMs + AUTO_SETTLE_MS).toISOString();
+    }
+  }
+  return order;
+}
+
+function redactOrderForShop(order: any): any {
+  applyAutoSettle24h(order);
+  const { collectionOtp, cashClearOtp, ...rest } = order;
+  return {
+    ...rest,
+    collectionOtp: '',
+    hasSensitiveOtp: Boolean(order.privacyEnvelope && collectionOtp),
+    hasCashOtp: Boolean(
+      order.deliveryMethod === 'pickup' &&
+        order.escrowStatus === 'held' &&
+        order.status !== 'cancelled' &&
+        cashClearOtp
+    ),
+  };
+}
+
+let demoOrders: any[] = IS_STRICT_PROD
+  ? []
+  : [
+      {
+        id: 'ord-101',
+        orderNumber: 'PP-8492',
+        shopId: 'shop-1',
+        shopName: 'Jumbo Xerox (RVCE Main Gate)',
+        shopAddress: 'Main Gate, RVCE Main Rd, Mailasandra, Bengaluru 560059',
+        userEmail: 'student@campus.demo',
+        userName: 'Alex Verma',
+        isDemoOrder: true,
+        file: {
+          id: 'doc-sample-1',
+          name: 'DSP_Lab_Report_Final.pdf',
+          size: '2.8 MB',
+          fileType: 'application/pdf',
+          pageCount: 16,
+          rotation: 0,
+          croppedBorders: false,
+          excludedPages: [],
+        },
+        preferences: {
+          printType: 'bw',
+          format: 'A4',
+          binding: 'staple',
+          copies: 1,
+          pageCount: 16,
+          isBulkMode: false,
+          isSensitive: false,
+        },
+        deliveryMethod: 'pickup',
+        deliveryFee: 0,
+        subtotal: 24.0,
+        bulkDiscount: 0,
+        totalAmount: 24.0,
+        status: 'printing',
+        pickupRackNumber: 'Rack #04',
+        privacyEnvelope: false,
+        collectionOtp: '',
+        cashClearOtp: '3842',
+        escrowStatus: 'held',
+        createdAt: new Date(Date.now() - 6 * 60 * 1000).toISOString(),
+        estimatedReadyTime: 'In 3 mins',
+        upiTransactionId: 'ESCROW-98234871920',
+        canCancel: false,
+      },
+      {
+        id: 'ord-102',
+        orderNumber: 'PP-8493',
+        shopId: 'shop-1',
+        shopName: 'Jumbo Xerox (RVCE Main Gate)',
+        shopAddress: 'Main Gate, RVCE Main Rd, Mailasandra, Bengaluru 560059',
+        userEmail: 'priya.sharma@campus.demo',
+        userName: 'Priya Sharma',
+        isDemoOrder: true,
+        file: {
+          id: 'doc-sample-2',
+          name: 'Aadhar_Card_and_Resume_Confidential.pdf',
+          size: '1.2 MB',
+          fileType: 'application/pdf',
+          pageCount: 3,
+          rotation: 0,
+          croppedBorders: true,
+          excludedPages: [],
+        },
+        preferences: {
+          printType: 'bw',
+          format: 'A4',
+          binding: 'none',
+          copies: 1,
+          pageCount: 3,
+          isBulkMode: false,
+          isSensitive: true,
+        },
+        deliveryMethod: 'pickup',
+        deliveryFee: 0,
+        subtotal: 4.5,
+        bulkDiscount: 0,
+        totalAmount: 4.5,
+        status: 'ready',
+        pickupRackNumber: 'Vault Tray #02',
+        privacyEnvelope: true,
+        collectionOtp: '4829',
+        cashClearOtp: '9104',
+        escrowStatus: 'held',
+        createdAt: new Date(Date.now() - 18 * 60 * 1000).toISOString(),
+        estimatedReadyTime: 'Ready for Collection',
+        upiTransactionId: 'ESCROW-77192038192',
+        canCancel: false,
+      },
+    ];
+
+let realOrders: any[] = [];
+
+function findOrderRecord(id: string): { list: any[]; index: number; order: any } | null {
+  const realIdx = realOrders.findIndex((o) => o.id === id);
+  if (realIdx !== -1) {
+    return { list: realOrders, index: realIdx, order: realOrders[realIdx] };
+  }
+  const demoIdx = demoOrders.findIndex((o) => o.id === id);
+  if (demoIdx !== -1) {
+    return { list: demoOrders, index: demoIdx, order: demoOrders[demoIdx] };
+  }
+  return null;
+}
 
 // Health check endpoint for uptime monitors and Cloud Run readiness
 app.get('/api/health', (_req: Request, res: Response) => {
@@ -666,61 +736,231 @@ Return JSON matching the schema with issues or clean pass.`;
   });
 });
 
-// Orders API
-app.get('/api/orders', (_req: Request, res: Response) => {
-  res.json(globalOrders);
+// Orders API — strictly scoped to prevent demo/real leakage and redact private student OTPs
+app.get('/api/orders', (req: Request, res: Response) => {
+  const scope = typeof req.query.scope === 'string' ? req.query.scope : '';
+  const shopId = typeof req.query.shopId === 'string' ? req.query.shopId.trim() : '';
+
+  if (scope === 'demo') {
+    // Public production Demo Shop OS never receives live orders from the server.
+    if (IS_STRICT_PROD) {
+      return res.json([]);
+    }
+    // Dev Demo Shop OS shows shared demo-student orders across devices (never real user accounts!).
+    return res.json(demoOrders.map(redactOrderForShop));
+  }
+
+  if (scope === 'shop' && shopId) {
+    // Real shop owner queue shows only real orders placed at this shop, with private OTPs redacted.
+    return res.json(
+      realOrders.filter((o) => o.shopId === shopId).map(redactOrderForShop)
+    );
+  }
+
+  // Fallback without explicit scope never leaks real user orders to public/demo views.
+  if (IS_STRICT_PROD) {
+    return res.json([]);
+  }
+  return res.json(demoOrders.map(redactOrderForShop));
 });
 
 app.post('/api/orders', (req: Request, res: Response) => {
+  const body = req.body || {};
+  const isDemoOrder = body.isDemoOrder === true;
+  const isSensitive = Boolean(body.privacyEnvelope || body.preferences?.isSensitive);
+  const deliveryMethod = body.deliveryMethod === 'quick_commerce' ? 'quick_commerce' : 'pickup';
+
+  // Generate private OTPs server-side using CSPRNG:
+  // - collectionOtp ONLY for sensitive docs (privacyEnvelope)
+  // - cashClearOtp reserved privately ONLY for pickup orders if student chooses Cash / Offline UPI
+  const collectionOtp = isSensitive ? generateCryptoOtp() : '';
+  const cashClearOtp = deliveryMethod === 'pickup' ? generateCryptoOtp() : '';
+
   const newOrder = {
-    id: `ord-${Date.now()}`,
-    orderNumber: `PP-${Math.floor(1000 + Math.random() * 9000)}`,
-    createdAt: new Date().toISOString(),
-    estimatedReadyTime: 'In 4 mins',
+    ...body,
+    id: typeof body.id === 'string' && body.id.trim() ? body.id.trim() : `ord-${Date.now()}-${crypto.randomInt(100, 999)}`,
+    orderNumber:
+      typeof body.orderNumber === 'string' && body.orderNumber.trim()
+        ? body.orderNumber.trim()
+        : `PP-${crypto.randomInt(1000, 10000)}`,
+    createdAt: typeof body.createdAt === 'string' ? body.createdAt : new Date().toISOString(),
+    estimatedReadyTime: body.estimatedReadyTime || 'In 4 mins',
     canCancel: true,
-    ...req.body,
+    isDemoOrder,
+    privacyEnvelope: isSensitive,
+    deliveryMethod,
+    escrowStatus: body.escrowStatus || 'held',
+    collectionOtp,
+    cashClearOtp,
+    hasSensitiveOtp: isSensitive,
+    hasCashOtp: Boolean(deliveryMethod === 'pickup' && cashClearOtp),
   };
-  globalOrders.unshift(newOrder);
+
+  if (isDemoOrder) {
+    demoOrders.unshift(newOrder);
+  } else {
+    realOrders.unshift(newOrder);
+  }
+
+  // Return created order with its OTPs ONLY to the creating student's response.
   res.status(201).json(newOrder);
 });
 
 app.patch('/api/orders/:id', (req: Request, res: Response) => {
   const { id } = req.params;
-  const orderIndex = globalOrders.findIndex((o) => o.id === id);
-  if (orderIndex === -1) {
+  const found = findOrderRecord(id);
+  if (!found) {
     return res.status(404).json({ error: 'Order not found' });
   }
 
-  const updated = {
-    ...globalOrders[orderIndex],
-    ...req.body,
+  const prev = found.order;
+  const body = req.body || {};
+  const nowIso = new Date().toISOString();
+
+  // Never allow client PATCH to overwrite generated server OTPs directly
+  const { collectionOtp: _ignoredCol, cashClearOtp: _ignoredCash, ...safePatch } = body;
+
+  const updated: any = {
+    ...prev,
+    ...safePatch,
   };
 
-  // If status is changed to printing or ready, canCancel is false
-  if (updated.status === 'printing' || updated.status === 'ready' || updated.status === 'delivered') {
+  if (updated.status === 'printing' || updated.status === 'ready') {
     updated.canCancel = false;
   }
 
-  globalOrders[orderIndex] = updated;
-  res.json(updated);
+  if (updated.status === 'delivered') {
+    updated.canCancel = false;
+    if (!updated.completedAt) {
+      updated.completedAt = nowIso;
+    }
+  }
+
+  if (updated.status === 'cancelled') {
+    updated.canCancel = false;
+    updated.escrowStatus = 'refunded';
+    updated.escrowClearedAt = updated.escrowClearedAt || nowIso;
+  }
+
+  if (safePatch.escrowStatus === 'cleared_app' && prev.escrowStatus !== 'cleared_app') {
+    updated.escrowClearedAt = nowIso;
+  }
+
+  // When a pickup student chooses Cash / Offline UPI at the shop, ensure a private server OTP exists
+  if (
+    safePatch.cashPaymentRequested === true &&
+    updated.deliveryMethod === 'pickup' &&
+    updated.status !== 'cancelled' &&
+    updated.escrowStatus === 'held'
+  ) {
+    if (!updated.cashClearOtp) {
+      updated.cashClearOtp = generateCryptoOtp();
+    }
+    updated.hasCashOtp = true;
+  }
+
+  applyAutoSettle24h(updated);
+  found.list[found.index] = updated;
+
+  // Include cashClearOtp in response ONLY when the student explicitly requested cash payment setup
+  if (safePatch.cashPaymentRequested === true && updated.cashClearOtp) {
+    return res.json({
+      ...redactOrderForShop(updated),
+      cashClearOtp: updated.cashClearOtp,
+    });
+  }
+
+  return res.json(redactOrderForShop(updated));
 });
 
 app.post('/api/orders/:id/verify-otp', (req: Request, res: Response) => {
   const { id } = req.params;
-  const { enteredOtp } = req.body;
-  const order = globalOrders.find((o) => o.id === id);
+  const { enteredOtp } = req.body || {};
+  const found = findOrderRecord(id);
 
-  if (!order) {
-    return res.status(404).json({ error: 'Order not found' });
+  if (!found) {
+    return res.status(404).json({ success: false, error: 'Order not found' });
+  }
+  const order = found.order;
+  if (!order.privacyEnvelope) {
+    return res.status(400).json({
+      success: false,
+      error: 'OTP is not required for standard pickup orders.',
+    });
+  }
+  if (order.status === 'cancelled') {
+    return res.status(400).json({ success: false, error: 'This order was cancelled.' });
   }
 
-  if (order.collectionOtp === enteredOtp?.trim()) {
+  if (timingSafeEqualOtp(order.collectionOtp, enteredOtp)) {
     order.status = 'ready';
     order.otpVerifiedAt = new Date().toISOString();
-    return res.json({ success: true, message: 'OTP verified. Tamper-evident envelope released to student.' });
+    return res.json({
+      success: true,
+      message: 'Sensitive OTP verified. Sealed envelope released for pickup.',
+    });
   }
 
-  return res.status(400).json({ success: false, error: 'Incorrect 4-digit OTP. Ask student to check PaperPal app.' });
+  return res.status(400).json({
+    success: false,
+    error: 'Incorrect 4-digit OTP. Ask the student to check their PaperPal app.',
+  });
+});
+
+app.post('/api/orders/:id/clear-escrow-cash', (req: Request, res: Response) => {
+  const { id } = req.params;
+  const { enteredOtp } = req.body || {};
+  const found = findOrderRecord(id);
+
+  if (!found) {
+    return res.status(404).json({ success: false, error: 'Order not found' });
+  }
+  const order = found.order;
+  if (order.deliveryMethod !== 'pickup') {
+    return res.status(400).json({
+      success: false,
+      error: 'Cash / offline UPI clearance is available only for self-pickup orders.',
+    });
+  }
+  if (order.status === 'cancelled') {
+    return res.status(400).json({
+      success: false,
+      error: 'Cancelled orders have already released escrow.',
+    });
+  }
+  if (order.escrowStatus && order.escrowStatus !== 'held') {
+    return res.status(400).json({
+      success: false,
+      error: 'Escrow for this order is already cleared.',
+    });
+  }
+  if (!order.cashClearOtp) {
+    return res.status(400).json({
+      success: false,
+      error: 'Ask the student to tap "Paying Cash / Offline UPI at Shop" in their app to generate their private clearance OTP.',
+    });
+  }
+
+  if (timingSafeEqualOtp(order.cashClearOtp, enteredOtp)) {
+    order.escrowStatus = 'cleared_cash';
+    order.escrowClearedAt = new Date().toISOString();
+    order.cashClearOtpVerifiedAt = order.escrowClearedAt;
+    if (order.status === 'ready') {
+      order.status = 'delivered';
+      order.completedAt = order.completedAt || order.escrowClearedAt;
+      order.canCancel = false;
+    }
+    return res.json({
+      success: true,
+      order: redactOrderForShop(order),
+      message: 'Cash/offline UPI confirmed! Platform escrow cleared and returned to student.',
+    });
+  }
+
+  return res.status(400).json({
+    success: false,
+    error: 'Incorrect 4-digit clearance OTP. Ask the student to show their private Cash Escrow OTP.',
+  });
 });
 
 // Shop Registration & Verification API
@@ -763,7 +1003,9 @@ app.post('/api/shops', (req: Request, res: Response) => {
     return res.status(400).json({
       success: false,
       checks,
-      error: 'Please verify shop name, campus location, and UPI VPA.',
+      error: !checks.upiValid
+        ? 'A valid settlement UPI ID (e.g. shop@okhdfcbank) is compulsory to enable PaperPal Escrow payouts. Without it, payments cannot be guaranteed.'
+        : 'Please verify shop name, campus location, and compulsory settlement UPI VPA.',
     });
   }
 
@@ -822,11 +1064,11 @@ app.post('/api/shops/:id/reviews', (req: Request, res: Response) => {
 
   // Update order status if orderId provided
   if (orderId) {
-    const order = globalOrders.find((o) => o.id === orderId);
-    if (order) {
-      order.isReviewed = true;
-      order.rating = rating;
-      order.reviewComment = comment;
+    const found = findOrderRecord(orderId);
+    if (found) {
+      found.order.isReviewed = true;
+      found.order.rating = rating;
+      found.order.reviewComment = comment;
     }
   }
 
@@ -843,9 +1085,25 @@ app.get('/api/shops/:id/reviews', (req: Request, res: Response) => {
   res.json(shopReviews);
 });
 
-app.get('/api/settlement-summary', (_req: Request, res: Response) => {
-  const completedOrders = globalOrders.filter((o) => o.status !== 'cancelled');
-  const totalAmount = completedOrders.reduce((acc, curr) => acc + (curr.totalAmount || 0), 0);
+app.get('/api/settlement-summary', (req: Request, res: Response) => {
+  const scope = typeof req.query.scope === 'string' ? req.query.scope : '';
+  const shopId = typeof req.query.shopId === 'string' ? req.query.shopId.trim() : '';
+
+  let relevantOrders: any[] = [];
+  if (scope === 'demo') {
+    relevantOrders = IS_STRICT_PROD ? [] : demoOrders;
+  } else if (scope === 'shop' && shopId) {
+    relevantOrders = realOrders.filter((o) => o.shopId === shopId);
+  } else if (!IS_STRICT_PROD) {
+    relevantOrders = demoOrders;
+  }
+
+  const activePaidOrders = relevantOrders.filter((o) => o.status !== 'cancelled');
+  const totalAmount = activePaidOrders.reduce((acc, curr) => acc + (curr.totalAmount || 0), 0);
+  const pendingEscrow = activePaidOrders
+    .filter((o) => !o.escrowStatus || o.escrowStatus === 'held')
+    .reduce((acc, curr) => acc + (curr.totalAmount || 0), 0);
+
   const now = new Date();
   const nextPayout = new Date(now);
   nextPayout.setHours(23, 59, 59, 999);
@@ -853,14 +1111,16 @@ app.get('/api/settlement-summary', (_req: Request, res: Response) => {
   const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
   const diffMins = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
 
+  const isDemoSummary = scope === 'demo' || (!scope && !IS_STRICT_PROD);
+
   res.json({
-    totalConsolidated: totalAmount + 4280.0, // includes prior campus day transactions
-    orderCount: completedOrders.length + 38,
-    pendingEscrow: totalAmount,
+    totalConsolidated: isDemoSummary ? totalAmount + 4280.0 : totalAmount,
+    orderCount: isDemoSummary ? activePaidOrders.length + 38 : activePaidOrders.length,
+    pendingEscrow,
     nextPayoutCountdown: `${diffHours}h ${diffMins}m`,
-    payoutBank: 'State Bank of India (Campus Branch)',
-    payoutAccountLast4: '8812',
-    zeroWaitRackFill: '8 / 16 Racks Occupied',
+    payoutBank: isDemoSummary ? 'State Bank of India (Campus Branch)' : 'Linked UPI Escrow Account',
+    payoutAccountLast4: isDemoSummary ? '8812' : 'UPI',
+    zeroWaitRackFill: `${Math.min(12, activePaidOrders.filter((o) => o.status !== 'delivered').length)} / 12 Racks Occupied`,
   });
 });
 

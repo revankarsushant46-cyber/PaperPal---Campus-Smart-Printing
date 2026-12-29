@@ -405,23 +405,32 @@ export function parseWalkMinutes(walkTimeText: string): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 3;
 }
 
+export function formatSecondsCountdown(totalSeconds: number): string {
+  const safe = Math.max(0, Math.round(totalSeconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  if (mins <= 0) return `${secs}s`;
+  return `${mins}m ${String(secs).padStart(2, '0')}s`;
+}
+
 export function calculateLeaveTimeInfo(
-  readyInMinutes: number,
+  readyInSeconds: number,
   walkTimeText: string
 ): {
   walkMinutes: number;
-  leaveInMinutes: number;
+  leaveInSeconds: number;
   statusLabel: string;
   detailLabel: string;
 } {
   const walkMinutes = parseWalkMinutes(walkTimeText);
-  const rawDiff = readyInMinutes - walkMinutes;
-  const leaveInMinutes = Math.max(0, Math.round(rawDiff * 10) / 10);
+  const walkSeconds = Math.round(walkMinutes * 60);
+  const leaveInSeconds = Math.max(0, Math.round(readyInSeconds - walkSeconds));
+  const readyLabel = formatSecondsCountdown(readyInSeconds);
 
-  if (leaveInMinutes <= 0) {
+  if (leaveInSeconds <= 0) {
     return {
       walkMinutes,
-      leaveInMinutes: 0,
+      leaveInSeconds: 0,
       statusLabel: 'Leave now',
       detailLabel: `Walk takes ~${walkMinutes} min — your print will be ready when you arrive.`,
     };
@@ -429,8 +438,8 @@ export function calculateLeaveTimeInfo(
 
   return {
     walkMinutes,
-    leaveInMinutes,
-    statusLabel: `Leave in ${leaveInMinutes} min`,
-    detailLabel: `Print ready in ~${readyInMinutes} min · ${walkMinutes} min walk to arrive right on time.`,
+    leaveInSeconds,
+    statusLabel: `Leave in ${formatSecondsCountdown(leaveInSeconds)}`,
+    detailLabel: `Print ready in ~${readyLabel} · ${walkMinutes} min walk to arrive right on time.`,
   };
 }

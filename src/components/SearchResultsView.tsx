@@ -31,11 +31,22 @@ import {
   Image as ImageIcon,
   Sparkles,
   Filter,
+  LocateFixed,
+  MapPin,
+  X,
+  Loader2,
 } from 'lucide-react';
+import {
+  RVCE_LANDMARKS,
+  computeShopDistance,
+  type UserLocationState,
+} from '../utils/distance';
 
 interface SearchResultsViewProps {
   shops: Shop[];
   preferences?: PrintPreferences;
+  userLocation?: UserLocationState | null;
+  onChangeUserLocation?: (loc: UserLocationState | null) => void;
   isFilteredByPreferences?: boolean;
   onChangePreferences?: (prefs: PrintPreferences) => void;
   onToggleFilteredSearch?: (enabled: boolean) => void;
@@ -92,6 +103,8 @@ const POSTER_MATERIAL_SELECT_OPTIONS = POSTER_MATERIALS.map((m) => ({
 export const SearchResultsView: React.FC<SearchResultsViewProps> = ({
   shops,
   preferences,
+  userLocation = null,
+  onChangeUserLocation,
   isFilteredByPreferences = false,
   onChangePreferences,
   onToggleFilteredSearch,
@@ -106,7 +119,54 @@ export const SearchResultsView: React.FC<SearchResultsViewProps> = ({
   );
   const [sortBy, setSortBy] = useState<'recommended' | 'distance' | 'queue' | 'rating'>('recommended');
   const [isLoadingShops, setIsLoadingShops] = useState(true);
+  const [isLocating, setIsLocating] = useState(false);
+  const [locationError, setLocationError] = useState<string | null>(null);
+  const [showManualPicker, setShowManualPicker] = useState(() => !userLocation);
   const loadTimerRef = useRef<number | null>(null);
+
+  const handleUseLiveLocation = () => {
+    setLocationError(null);
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setLocationError('Live GPS is not supported in this browser. Pick a landmark manually below.');
+      setShowManualPicker(true);
+      return;
+    }
+    setIsLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setIsLocating(false);
+        setShowManualPicker(false);
+        onChangeUserLocation?.({
+          label: 'Your Live GPS Location',
+          coords: {
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+          },
+          source: 'gps',
+        });
+      },
+      (err) => {
+        setIsLocating(false);
+        setShowManualPicker(true);
+        if (err.code === err.PERMISSION_DENIED) {
+          setLocationError('Location permission denied. Pick a campus landmark below to measure distances.');
+        } else {
+          setLocationError('Could not fetch GPS position. Pick a campus landmark manually below.');
+        }
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    );
+  };
+
+  const handleSelectManualLandmark = (landmark: (typeof RVCE_LANDMARKS)[number]) => {
+    setLocationError(null);
+    setShowManualPicker(false);
+    onChangeUserLocation?.({
+      label: landmark.label,
+      coords: landmark.coords,
+      source: 'manual',
+    });
+  };
 
   const triggerReload = (durationMs = 720) => {
     setIsLoadingShops(true);
@@ -159,15 +219,23 @@ export const SearchResultsView: React.FC<SearchResultsViewProps> = ({
 
     if (isFilteredByPreferences && preferences) {
       if (preferences.printType === 'poster') {
-        result = result.filter((s) => s.hasA3);
+        result = result.filter(
+          (s) => s.hasA3 && s.specialistFor?.includes('poster')
+        );
       } else if (preferences.printType === 'photo') {
-        result = result.filter((s) => s.hasColor);
+        result = result.filter((s) => s.hasPhotoPaper);
       } else {
         if (preferences.format === 'A3') {
           result = result.filter((s) => s.hasA3);
         }
         if (preferences.printType === 'color') {
-          result = result.filter((s) => s.hasColor);
+          result = result.filter(
+            (s) => s.hasColor && s.specialistFor?.includes('color')
+          );
+        } else if (preferences.printType === 'bw') {
+          result = result.filter(
+            (s) => !s.specialistFor?.length || s.specialistFor.includes('bw')
+          );
         }
         if (preferences.binding === 'spiral') {
           result = result.filter((s) => s.hasSpiral);
@@ -193,7 +261,9 @@ export const SearchResultsView: React.FC<SearchResultsViewProps> = ({
 
     result.sort((a, b) => {
       if (sortBy === 'distance') {
-        return parseInt(a.distance) - parseInt(b.distance);
+        const distA = computeShopDistance(userLocation?.coords, a.coords)?.meters ?? Number.POSITIVE_INFINITY;
+        const distB = computeShopDistance(userLocation?.coords, b.coords)?.meters ?? Number.POSITIVE_INFINITY;
+        return distA - distB;
       }
       if (sortBy === 'queue') {
         return a.queueLength - b.queueLength;
@@ -215,7 +285,7 @@ export const SearchResultsView: React.FC<SearchResultsViewProps> = ({
     });
 
     return result;
-  }, [shops, preferences, isFilteredByPreferences, activeTab, searchQuery, sortBy]);
+  }, [shops, preferences, isFilteredByPreferences, activeTab, searchQuery, sortBy, userLocation]);
 
   return (
     <div className="space-y-5 w-full">
@@ -272,6 +342,103 @@ export const SearchResultsView: React.FC<SearchResultsViewProps> = ({
                 className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-900 rounded-md border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-hidden focus:bg-white dark:focus:bg-[#101a22] focus:border-teal-500 transition-colors"
               />
             </div>
+          </div>
+
+          {/* Your Location for Real Distance Calculation */}
+          <div className="p-3 rounded-lg bg-slate-50/90 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0 text-xs">
+                <MapPin
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    userLocation ? 'text-teal-600 dark:text-teal-400' : 'text-slate-400'
+                  }`}
+                />
+                {userLocation ? (
+                  <span className="font-semibold text-slate-800 dark:text-slate-100 truncate">
+                    Measuring from: <span className="text-teal-700 dark:text-teal-300">{userLocation.label}</span>
+                    <span className="ml-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                      {userLocation.source === 'gps' ? 'Live GPS' : 'Manual'}
+                    </span>
+                  </span>
+                ) : (
+                  <span className="text-slate-600 dark:text-slate-300">
+                    Share live location or pick a landmark to measure real shop distances.
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                <button
+                  type="button"
+                  onClick={handleUseLiveLocation}
+                  disabled={isLocating}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  {isLocating ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <LocateFixed className="w-3.5 h-3.5" />
+                  )}
+                  <span>{isLocating ? 'Locating…' : 'Use Live Location'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowManualPicker((open) => !open)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f1920] hover:border-teal-400 dark:hover:border-teal-600 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  <MapPin className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                  <span>{showManualPicker ? 'Hide landmarks' : userLocation ? 'Change landmark' : 'Pick manually'}</span>
+                </button>
+
+                {userLocation && (
+                  <button
+                    type="button"
+                    aria-label="Clear location"
+                    onClick={() => {
+                      onChangeUserLocation?.(null);
+                      setLocationError(null);
+                      setShowManualPicker(true);
+                    }}
+                    className="w-7 h-7 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f1920] hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-slate-100 inline-flex items-center justify-center cursor-pointer transition-colors"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {locationError && (
+              <p className="text-[11px] font-medium text-amber-700 dark:text-amber-400">
+                {locationError}
+              </p>
+            )}
+
+            {showManualPicker && (
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 pt-1 border-t border-slate-200/70 dark:border-slate-800">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 shrink-0 mr-1">
+                  RVCE Area:
+                </span>
+                {RVCE_LANDMARKS.map((landmark) => {
+                  const isActive =
+                    userLocation?.source === 'manual' && userLocation.label === landmark.label;
+                  return (
+                    <button
+                      key={landmark.id}
+                      type="button"
+                      onClick={() => handleSelectManualLandmark(landmark)}
+                      className={`px-2.5 py-1 rounded-md border text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                        isActive
+                          ? 'bg-teal-50 dark:bg-teal-950/60 border-teal-400 dark:border-teal-600 text-teal-800 dark:text-teal-200'
+                          : 'bg-white dark:bg-[#0f1920] border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-teal-400 dark:hover:border-teal-600 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      {landmark.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* Row 2: Live Editable Preferences Controls */}
@@ -749,6 +916,7 @@ export const SearchResultsView: React.FC<SearchResultsViewProps> = ({
                   <ShopCard
                     shop={shop}
                     preferences={preferences}
+                    userLocation={userLocation}
                     onSelect={onSelectShop}
                     showSpecialistBadge={
                       preferences ? shop.specialistFor?.includes(preferences.printType) : false

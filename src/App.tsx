@@ -18,7 +18,8 @@ import {
   GeoCoords,
 } from './types';
 import { RVCE_REAL_SHOPS } from './data/mockShops';
-import { IS_DEV_MODE } from './utils/envConfig';
+import { IS_DEV_MODE, IS_PRODUCTION_MODE } from './utils/envConfig';
+import type { UserLocationState } from './utils/distance';
 import demoPhotoCampus from './assets/images/demo_photo_campus_1798382007807.jpg';
 import demoPhotoArch from './assets/images/demo_photo_arch_1798382007288.jpg';
 import { Header } from './components/Header';
@@ -77,6 +78,7 @@ import {
 
 const TWO_WEEKS_MS = 14 * 24 * 60 * 60 * 1000;
 const AUTH_META_KEY = 'paperpal_auth_meta_v1';
+const USER_LOCATION_KEY = 'paperpal_user_location_v1';
 
 interface AuthMeta {
   role: 'student' | 'shop_owner';
@@ -442,6 +444,7 @@ export default function App() {
     } catch (e) {
       console.warn('Failed to parse saved presets:', e);
     }
+    if (IS_PRODUCTION_MODE) return [];
     return [
       {
         id: 'preset-default-lab',
@@ -540,18 +543,65 @@ export default function App() {
   const [shopPreferencesModalOpen, setShopPreferencesModalOpen] = useState(false);
   const [pendingShopForPreferences, setPendingShopForPreferences] = useState<Shop | null>(null);
 
-  // Active uploaded document
-  const [activeDoc, setActiveDoc] = useState<UploadedDoc>({
-    id: 'doc-uploaded',
-    name: 'ML_Project_Report.pdf',
-    size: '7 KB',
-    fileType: 'application/pdf',
-    pageCount: 2,
-    previewUrl: '/assets/demo-pdfs/ML_Project_Report.pdf',
-    rotation: 0,
-    croppedBorders: false,
-    excludedPages: [],
+  // Real User Location for Shop Distance Calculation (GPS or manual RVCE landmark)
+  const [userLocation, setUserLocation] = useState<UserLocationState | null>(() => {
+    try {
+      const raw = localStorage.getItem(USER_LOCATION_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (
+          parsed?.label &&
+          typeof parsed?.coords?.lat === 'number' &&
+          typeof parsed?.coords?.lng === 'number' &&
+          (parsed.source === 'gps' || parsed.source === 'manual')
+        ) {
+          return parsed as UserLocationState;
+        }
+      }
+    } catch {
+      // Ignore malformed location cache
+    }
+    return null;
   });
+
+  const handleChangeUserLocation = (next: UserLocationState | null) => {
+    setUserLocation(next);
+    try {
+      if (next) {
+        localStorage.setItem(USER_LOCATION_KEY, JSON.stringify(next));
+      } else {
+        localStorage.removeItem(USER_LOCATION_KEY);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  // Active uploaded document (empty in production so users always upload real files)
+  const [activeDoc, setActiveDoc] = useState<UploadedDoc>(() =>
+    IS_PRODUCTION_MODE
+      ? {
+          id: 'doc-empty',
+          name: '',
+          size: '',
+          fileType: '',
+          pageCount: 1,
+          rotation: 0,
+          croppedBorders: false,
+          excludedPages: [],
+        }
+      : {
+          id: 'doc-uploaded',
+          name: 'ML_Project_Report.pdf',
+          size: '7 KB',
+          fileType: 'application/pdf',
+          pageCount: 2,
+          previewUrl: '/assets/demo-pdfs/ML_Project_Report.pdf',
+          rotation: 0,
+          croppedBorders: false,
+          excludedPages: [],
+        }
+  );
   const [uploadSession, setUploadSession] = useState<UploadReviewSession | null>(null);
   const uploadBackHandlerRef = useRef<(() => boolean) | null>(null);
 
@@ -568,6 +618,7 @@ export default function App() {
   >(undefined);
   const [showDirectionsModal, setShowDirectionsModal] = useState(false);
   const [showPrintJobsModal, setShowPrintJobsModal] = useState(false);
+  const [isDemoStudent, setIsDemoStudent] = useState(false);
 
   const isStudentSignedIn = Boolean(authUser || userProfile.onboardingComplete);
   const activeUserOrderKey = isStudentSignedIn
@@ -588,8 +639,29 @@ export default function App() {
       .then((cloudShops) => {
         if (cloudShops.length > 0) {
           setShops((prev) => {
-            const existingIds = new Set(cloudShops.map((s) => s.id));
-            return [...cloudShops, ...prev.filter((s) => !existingIds.has(s.id))];
+            const localById = new Map(prev.map((s) => [s.id, s]));
+            const localByName = new Map(
+              prev.map((s) => [s.name.trim().toLowerCase(), s])
+            );
+            const mergedCloud = cloudShops.map((cs) => {
+              const fallback =
+                localById.get(cs.id) || localByName.get(cs.name.trim().toLowerCase());
+              if (!fallback) return cs;
+              return {
+                ...cs,
+                coords: cs.coords || fallback.coords,
+                phone: cs.phone || fallback.phone,
+                whatsapp: cs.whatsapp || fallback.whatsapp,
+                upiId: cs.upiId || fallback.upiId,
+                hasA3: fallback.hasA3,
+                hasColor: fallback.hasColor,
+                hasPhotoPaper: fallback.hasPhotoPaper,
+                specialistFor: fallback.specialistFor,
+                specialties: fallback.specialties,
+              };
+            });
+            const existingIds = new Set(mergedCloud.map((s) => s.id));
+            return [...mergedCloud, ...prev.filter((s) => !existingIds.has(s.id))];
           });
         }
       })
@@ -796,6 +868,7 @@ export default function App() {
   // Reset student identity cleanly after logout or deletion
   const clearStudentState = () => {
     setStudentSessionToken(null);
+    setIsDemoStudent(false);
     setUserProfile({
       name: '',
       phone: '',
@@ -1116,19 +1189,33 @@ export default function App() {
     }
   };
 
+  // Patch arbitrary order fields (escrow cleared, cash OTP requested, etc.)
+  const handlePatchOrder = (orderId: string, patch: Partial<Order>) => {
+    const nextList = updateUserOrderLocal(activeUserOrderKey, orderId, patch);
+    setRecentOrders(nextList);
+    if (activeOrder && activeOrder.id === orderId) {
+      setActiveOrder({ ...activeOrder, ...patch });
+    }
+  };
+
   // Update order status (persisted per user so exact status survives logout & re-login)
   const handleUpdateOrderStatus = async (orderId: string, status: any) => {
     const canCancel = status === 'queued' || status === 'free_edit_hold';
-    const nextList = updateUserOrderLocal(activeUserOrderKey, orderId, { status, canCancel });
+    const patch: Partial<Order> = {
+      status,
+      canCancel,
+      ...(status === 'delivered' ? { completedAt: new Date().toISOString() } : {}),
+    };
+    const nextList = updateUserOrderLocal(activeUserOrderKey, orderId, patch);
     setRecentOrders(nextList);
     if (activeOrder && activeOrder.id === orderId) {
-      setActiveOrder({ ...activeOrder, status, canCancel });
+      setActiveOrder({ ...activeOrder, ...patch });
     }
     try {
       await fetch(`/api/orders/${orderId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status }),
+        body: JSON.stringify(patch),
       });
       if (authUser) {
         updateOrderStatusInFirestore(orderId, status).catch((e) =>
@@ -1140,21 +1227,24 @@ export default function App() {
     }
   };
 
-  // Cancel order flow (persisted in user history as cancelled)
+  // Cancel order flow (persisted in user history as cancelled with escrow refunded)
   const handleCancelActiveOrder = async (orderId: string) => {
-    const nextList = updateUserOrderLocal(activeUserOrderKey, orderId, {
+    const cancelPatch: Partial<Order> = {
       status: 'cancelled',
       canCancel: false,
-    });
+      escrowStatus: 'refunded',
+      escrowClearedAt: new Date().toISOString(),
+    };
+    const nextList = updateUserOrderLocal(activeUserOrderKey, orderId, cancelPatch);
     setRecentOrders(nextList);
     if (activeOrder && activeOrder.id === orderId) {
-      setActiveOrder({ ...activeOrder, status: 'cancelled', canCancel: false });
+      setActiveOrder({ ...activeOrder, ...cancelPatch });
     }
     try {
       await fetch(`/api/orders/${orderId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: 'cancelled' }),
+        body: JSON.stringify(cancelPatch),
       });
       if (authUser) {
         cancelOrderInFirestore(orderId).catch((e) =>
@@ -1234,6 +1324,7 @@ export default function App() {
                     hasRegisteredShop: userProfile.hasRegisteredShop,
                     registeredShopId: userProfile.registeredShopId,
                   });
+                  setIsDemoStudent(true);
                   setShowStudentSignIn(false);
                   triggerRoleTransition('student', false);
                 }
@@ -1241,6 +1332,7 @@ export default function App() {
           }
           onGoogleSignIn={async (mode) => {
             googleAuthCheckInProgressRef.current = true;
+            setIsDemoStudent(false);
             try {
               const cred = await signInWithGoogle();
               if (cred?.user) {
@@ -1276,6 +1368,7 @@ export default function App() {
             return null;
           }}
           onComplete={(profile, sessionToken) => {
+            setIsDemoStudent(false);
             if (sessionToken) {
               setStudentSessionToken(sessionToken);
             }
@@ -1471,7 +1564,10 @@ export default function App() {
               (shopOwnerSession?.isDemo ? RVCE_REAL_SHOPS[0].address : selectedShop?.address) ||
               RVCE_REAL_SHOPS[0].address
             }
+            shopId={shopOwnerSession?.shopId}
+            sessionToken={shopOwnerSession?.sessionToken}
             isDemoMode={Boolean(shopOwnerSession?.isDemo)}
+            isPublicMode={IS_PRODUCTION_MODE}
             canDeleteAccount={!shopOwnerSession?.isDemo && Boolean(shopOwnerSession)}
             onBackToStudent={() => handleRoleChange('student')}
             onRequestLogout={() => setConfirmModal({ mode: 'logout', role: 'shop_owner' })}
@@ -1525,16 +1621,18 @@ export default function App() {
                         userName={userProfile.name.split(' ')[0]}
                         isAddPhotoMode={isAddPhotoMode}
                         onAddPrint={() => {
-                          setPhotoItems((prev) => [
-                            ...prev,
-                            {
-                              id: `photo-spec-${Date.now()}`,
-                              name: `Photo_${prev.length + 1}_${(preferences.photoSize || '4x6').toUpperCase()}.jpg`,
-                              size: '1.8 MB',
-                              previewUrl: prev.length % 2 === 0 ? demoPhotoCampus : demoPhotoArch,
-                              preferences: { ...preferences, printType: 'photo' },
-                            },
-                          ]);
+                          if (!IS_PRODUCTION_MODE) {
+                            setPhotoItems((prev) => [
+                              ...prev,
+                              {
+                                id: `photo-spec-${Date.now()}`,
+                                name: `Photo_${prev.length + 1}_${(preferences.photoSize || '4x6').toUpperCase()}.jpg`,
+                                size: '1.8 MB',
+                                previewUrl: prev.length % 2 === 0 ? demoPhotoCampus : demoPhotoArch,
+                                preferences: { ...preferences, printType: 'photo' },
+                              },
+                            ]);
+                          }
                           setIsAddPhotoMode(false);
                           setActiveScreen('upload');
                           window.scrollTo({ top: 0, behavior: 'auto' });
@@ -1569,6 +1667,8 @@ export default function App() {
                     <SearchResultsView
                       shops={shops}
                       preferences={preferences}
+                      userLocation={userLocation}
+                      onChangeUserLocation={handleChangeUserLocation}
                       isFilteredByPreferences={isFilteredSearch}
                       onChangePreferences={setPreferences}
                       onToggleFilteredSearch={setIsFilteredSearch}
@@ -1592,6 +1692,7 @@ export default function App() {
                     <ShopDetailsView
                       shop={selectedShop}
                       preferences={preferences}
+                      userLocation={userLocation}
                       onChangePreferences={setPreferences}
                       onProceedToUpload={() => {
                         setActiveScreen('upload');
@@ -1651,6 +1752,7 @@ export default function App() {
                 shop={selectedShop}
                 doc={activeDoc}
                 preferences={preferences}
+                userLocation={userLocation}
                 onProceedToPayment={handleProceedFromDeliveryToPreview}
                 onOpenDirections={() => setShowDirectionsModal(true)}
                 onBack={() => setActiveScreen('upload')}
@@ -1676,9 +1778,11 @@ export default function App() {
                 doc={activeDoc}
                 preferences={preferences}
                 userAddress={userProfile.deliveryAddress || userProfile.hostelRoom}
-                userCoords={userProfile.deliveryCoords}
+                userCoords={userLocation?.coords || userProfile.deliveryCoords}
                 userName={userProfile.name || authUser?.displayName || 'Student'}
                 userEmail={userProfile.email || authUser?.email || ''}
+                isDemoStudent={isDemoStudent}
+                ownerUserKey={activeUserOrderKey}
                 isDarkMode={isDarkMode}
                 onOrderCreated={handleOrderCreated}
                 onBack={() => setActiveScreen('upload')}
@@ -1694,6 +1798,7 @@ export default function App() {
                 onCancelActiveOrder={handleCancelActiveOrder}
                 onSubmitReview={handleReviewSubmit}
                 onUpdateOrderStatus={handleUpdateOrderStatus}
+                onPatchOrder={handlePatchOrder}
                 onUpdatePreferences={setPreferences}
               />
             )}
@@ -1795,6 +1900,7 @@ export default function App() {
       {showDirectionsModal && (
         <DirectionsModal
           shop={selectedShop}
+          userLocation={userLocation}
           onClose={() => setShowDirectionsModal(false)}
         />
       )}

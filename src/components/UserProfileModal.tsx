@@ -73,7 +73,18 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
     }, 850);
   };
 
-  const studentOrders = orders.filter((o) => o.status !== 'cancelled');
+  const activeOrders = orders.filter(
+    (o) => o.status !== 'delivered' && o.status !== 'cancelled'
+  );
+  const completedOrders = orders.filter((o) => o.status === 'delivered');
+  const totalBulkSavings = orders
+    .filter((o) => o.status !== 'cancelled')
+    .reduce((sum, o) => sum + Math.max(0, Number(o.bulkDiscount) || 0), 0);
+  const campusStatusLabel = formData.rollNumber?.trim()
+    ? 'ID OK'
+    : isSignedIn || hasAccount
+    ? 'Verified'
+    : 'Guest';
 
   return (
     <AnimatePresence>
@@ -143,23 +154,23 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 </button>
               </div>
 
-              {/* Compact User Metrics Strip */}
+              {/* Compact User Metrics Strip (Strict real account data — zero placeholders) */}
               <div className="relative z-10 grid grid-cols-3 gap-2.5 mt-5 pt-4 border-t border-white/15">
                 <div className="rounded-md bg-white/10 backdrop-blur-xs border border-white/10 px-3 py-2 text-center">
                   <div className="text-lg font-extrabold text-white tabular-nums leading-none">
-                    {studentOrders.length}
+                    {activeOrders.length}
                   </div>
                   <div className="text-[10px] font-medium text-cyan-100/80 mt-1">Active Jobs</div>
                 </div>
                 <div className="rounded-md bg-white/10 backdrop-blur-xs border border-white/10 px-3 py-2 text-center">
                   <div className="text-lg font-extrabold text-teal-200 tabular-nums leading-none">
-                    ₹420
+                    ₹{totalBulkSavings % 1 === 0 ? totalBulkSavings : totalBulkSavings.toFixed(0)}
                   </div>
                   <div className="text-[10px] font-medium text-cyan-100/80 mt-1">Bulk Savings</div>
                 </div>
                 <div className="rounded-md bg-white/10 backdrop-blur-xs border border-white/10 px-3 py-2 text-center">
                   <div className="text-lg font-extrabold text-sky-200 tabular-nums leading-none">
-                    {formData.rollNumber ? 'ID OK' : 'Guest'}
+                    {campusStatusLabel}
                   </div>
                   <div className="text-[10px] font-medium text-cyan-100/80 mt-1">Campus Status</div>
                 </div>
@@ -275,12 +286,12 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               </form>
 
               {/* Recent Orders Preview */}
-              {studentOrders.length > 0 && (
+              {(activeOrders.length > 0 || completedOrders.length > 0) && (
                 <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
                   <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">
-                    Active Print Order
+                    {activeOrders.length > 0 ? 'Active Print Order' : 'Recent Completed Print'}
                   </div>
-                  {studentOrders.slice(0, 2).map((order) => (
+                  {(activeOrders.length > 0 ? activeOrders : completedOrders).slice(0, 2).map((order) => (
                     <div
                       key={order.id}
                       className="p-3.5 rounded-md bg-teal-50/70 dark:bg-teal-950/35 border border-teal-200/80 dark:border-teal-800/60 flex items-center gap-3"

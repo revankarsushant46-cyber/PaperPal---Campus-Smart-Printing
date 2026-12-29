@@ -18,6 +18,7 @@ import {
 import demoEventPoster from '../assets/images/demo_event_poster_1798382006471.jpg';
 import demoPhotoCampus from '../assets/images/demo_photo_campus_1798382007807.jpg';
 import demoPhotoArch from '../assets/images/demo_photo_arch_1798382007288.jpg';
+import { IS_DEV_MODE } from '../utils/envConfig';
 import {
   ArrowLeft,
   ArrowRight,
@@ -322,40 +323,42 @@ export const MediaUploadPreviewView: React.FC<MediaUploadPreviewViewProps> = ({
                   </button>
                 </div>
 
-                {/* Quick Demo Photo Samples */}
-                <div className="mt-8 pt-6 border-t border-slate-100 dark:border-slate-800">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-3">
-                    Or try with a sample photo
+                {/* Quick Demo Photo Samples — Dev mode only */}
+                {IS_DEV_MODE && (
+                  <div className="mt-8 pt-6 border-t border-slate-100 dark:border-slate-800">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-3">
+                      Or try with a sample photo (Dev Only)
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-lg mx-auto">
+                      {DEMO_PHOTOS.map((sample) => (
+                        <button
+                          key={sample.id}
+                          type="button"
+                          onClick={() => handleAddDemoPhoto(sample)}
+                          className="group rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 hover:border-teal-500 bg-slate-50 dark:bg-[#091218] text-left cursor-pointer transition-all"
+                        >
+                          <div className="aspect-[16/10] w-full overflow-hidden bg-slate-200 dark:bg-slate-800">
+                            <img
+                              src={sample.previewUrl}
+                              alt={sample.label}
+                              className={`w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 ${
+                                isBwPhoto ? 'grayscale' : ''
+                              }`}
+                            />
+                          </div>
+                          <div className="px-3 py-2 flex items-center justify-between text-xs">
+                            <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">
+                              {sample.label}
+                            </span>
+                            <span className="text-[11px] text-teal-600 dark:text-teal-400 font-bold shrink-0">
+                              + Use
+                            </span>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-lg mx-auto">
-                    {DEMO_PHOTOS.map((sample) => (
-                      <button
-                        key={sample.id}
-                        type="button"
-                        onClick={() => handleAddDemoPhoto(sample)}
-                        className="group rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 hover:border-teal-500 bg-slate-50 dark:bg-[#091218] text-left cursor-pointer transition-all"
-                      >
-                        <div className="aspect-[16/10] w-full overflow-hidden bg-slate-200 dark:bg-slate-800">
-                          <img
-                            src={sample.previewUrl}
-                            alt={sample.label}
-                            className={`w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 ${
-                              isBwPhoto ? 'grayscale' : ''
-                            }`}
-                          />
-                        </div>
-                        <div className="px-3 py-2 flex items-center justify-between text-xs">
-                          <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">
-                            {sample.label}
-                          </span>
-                          <span className="text-[11px] text-teal-600 dark:text-teal-400 font-bold shrink-0">
-                            + Use
-                          </span>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                )}
               </div>
             ) : (
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0e1820] p-5 space-y-5">
@@ -690,36 +693,38 @@ export const MediaUploadPreviewView: React.FC<MediaUploadPreviewViewProps> = ({
                 </button>
               </div>
 
-              {/* Dedicated Poster Demo File */}
-              <div className="mt-8 pt-6 border-t border-slate-100 dark:border-slate-800 max-w-sm mx-auto">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-3">
-                  Or preview with our demo poster
-                </div>
-                <button
-                  type="button"
-                  onClick={handleLoadDemoPoster}
-                  className="w-full group rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 hover:border-teal-500 bg-slate-50 dark:bg-[#091218] text-left cursor-pointer transition-all flex items-center gap-3.5 p-3"
-                >
-                  <img
-                    src={demoEventPoster}
-                    alt="Demo Origami Festival Poster"
-                    className={`w-16 h-20 object-cover rounded-md shrink-0 ${
-                      isBwPoster ? 'grayscale' : ''
-                    }`}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                      Origami_TechFest_A3_Poster.jpg
-                    </div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                      High-res demo artwork · {posterSizeMeta.dimensions}
-                    </div>
-                    <span className="inline-block mt-1.5 text-[11px] font-bold text-teal-600 dark:text-teal-400">
-                      Load Poster Proof →
-                    </span>
+              {/* Dedicated Poster Demo File — Dev mode only */}
+              {IS_DEV_MODE && (
+                <div className="mt-8 pt-6 border-t border-slate-100 dark:border-slate-800 max-w-sm mx-auto">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-3">
+                    Or preview with our demo poster (Dev Only)
                   </div>
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    onClick={handleLoadDemoPoster}
+                    className="w-full group rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 hover:border-teal-500 bg-slate-50 dark:bg-[#091218] text-left cursor-pointer transition-all flex items-center gap-3.5 p-3"
+                  >
+                    <img
+                      src={demoEventPoster}
+                      alt="Demo Origami Festival Poster"
+                      className={`w-16 h-20 object-cover rounded-md shrink-0 ${
+                        isBwPoster ? 'grayscale' : ''
+                      }`}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                        Origami_TechFest_A3_Poster.jpg
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                        High-res demo artwork · {posterSizeMeta.dimensions}
+                      </div>
+                      <span className="inline-block mt-1.5 text-[11px] font-bold text-teal-600 dark:text-teal-400">
+                        Load Poster Proof →
+                      </span>
+                    </div>
+                  </button>
+                </div>
+              )}
             </div>
           ) : (
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0e1820] overflow-hidden">

@@ -9,7 +9,16 @@ import { calculateLeaveTimeInfo } from '../utils/documentPreviewModel';
 import { calculatePrintEstimate, formatRupees, formatUnitRate, PRIVACY_COVER_FEE } from '../utils/pricing';
 import { formatPreferenceSummary, getAdditionalFeeLabel } from '../utils/printOptions';
 import { IS_PRODUCTION_MODE } from '../utils/envConfig';
-import { buildUpiDeepLink, buildUpiQrImageUrl, isValidUpiId } from '../utils/upiLinks';
+import { buildUpiDeepLink, buildUpiQrImageUrl } from '../utils/upiLinks';
+import { computeShopDistance } from '../utils/distance';
+import {
+  PLATFORM_ESCROW_UPI_HANDLE,
+  PLATFORM_ESCROW_PAYEE_NAME,
+  generateStrongOtp,
+  getEscrowStatusLabel,
+  getRemainingAutoSettleLabel,
+  shouldShowPickupOtp,
+} from '../utils/escrow';
 import {
   ShieldCheck,
   QrCode,
@@ -45,6 +54,8 @@ interface PaymentViewProps {
   userCoords?: GeoCoords;
   userName?: string;
   userEmail?: string;
+  isDemoStudent?: boolean;
+  ownerUserKey?: string | null;
   isDarkMode?: boolean;
   onOrderCreated: (order: Order, navigateToTracking?: boolean) => void;
   onBack: () => void;
@@ -64,6 +75,7 @@ interface PaymentViewProps {
   onCancelActiveOrder?: (orderId: string) => void;
   onSubmitReview?: (review: { rating: number; comment?: string; tags?: string[] }) => void;
   onUpdateOrderStatus?: (orderId: string, status: any) => void;
+  onPatchOrder?: (orderId: string, patch: Partial<Order>) => void;
   onUpdatePreferences?: (prefs: PrintPreferences) => void;
 }
 
@@ -89,6 +101,8 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
   userCoords,
   userName = 'Student',
   userEmail = '',
+  isDemoStudent = false,
+  ownerUserKey = null,
   isDarkMode = false,
   onOrderCreated,
   onBack,
@@ -101,22 +115,25 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
   onCancelActiveOrder,
   onSubmitReview,
   onUpdateOrderStatus,
+  onPatchOrder,
   onUpdatePreferences,
 }) => {
   const [selectedUpiApp, setSelectedUpiApp] = useState<'gpay' | 'phonepe' | 'paytm' | 'qr'>('gpay');
   const [deliveryUpiApp, setDeliveryUpiApp] = useState<'gpay' | 'phonepe' | 'paytm' | 'qr'>('gpay');
-  const [shopUpiId, setShopUpiId] = useState<string>(shop.upiId || '');
+  const escrowUpiHandle =
+    (import.meta.env.VITE_PLATFORM_ESCROW_UPI_ID as string | undefined)?.trim() ||
+    PLATFORM_ESCROW_UPI_HANDLE;
+  const [escrowSetupDone, setEscrowSetupDone] = useState(false);
   const [copiedUpi, setCopiedUpi] = useState(false);
   const [showHowItWorksModal, setShowHowItWorksModal] = useState(false);
   const [showLiveSimModal, setShowLiveSimModal] = useState(false);
+  const [showCancelConfirmModal, setShowCancelConfirmModal] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [isDispatching, setIsDispatching] = useState(false);
+  const [isClearingEscrow, setIsClearingEscrow] = useState(false);
+  const [isRequestingCashOtp, setIsRequestingCashOtp] = useState(false);
   const [copiedOtp, setCopiedOtp] = useState(false);
   const isQcUnavailable = IS_PRODUCTION_MODE;
-
-  useEffect(() => {
-    setShopUpiId(shop.upiId || '');
-  }, [shop.id, shop.upiId]);
 
   const [directCopies, setDirectCopies] = useState<number>(() => Math.max(1, preferences.copies || 1));
   const [isBulkMode, setIsBulkMode] = useState<boolean>(preferences.isBulkMode);
@@ -156,23 +173,24 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
   }, [postPayStep, Boolean(activeOrder)]);
 
-  // Live countdown tick for "Estimated Time to Leave" on Self-Pickup view
-  const [readyMinutesLeft, setReadyMinutesLeft] = useState<number>(4);
+  // Live 1-second countdown tick for "Estimated Time to Leave" on Self-Pickup view
+  const [readySecondsLeft, setReadySecondsLeft] = useState<number>(240);
   useEffect(() => {
     if (postPayStep !== 'self_pickup_tracking' || !activeOrder) return;
-    if (activeOrder.status === 'ready' || activeOrder.status === 'delivered') {
-      setReadyMinutesLeft(0);
+    if (
+      activeOrder.status === 'ready' ||
+      activeOrder.status === 'delivered' ||
+      activeOrder.status === 'cancelled'
+    ) {
+      setReadySecondsLeft(0);
       return;
     }
-    if (activeOrder.status === 'printing') {
-      setReadyMinutesLeft(2.5);
-      return;
-    }
+    setReadySecondsLeft(activeOrder.status === 'printing' ? 150 : 240);
     const timer = window.setInterval(() => {
-      setReadyMinutesLeft((prev) => Math.max(1, Math.round((prev - 0.1) * 10) / 10));
-    }, 6000);
+      setReadySecondsLeft((prev) => Math.max(0, prev - 1));
+    }, 1000);
     return () => window.clearInterval(timer);
-  }, [postPayStep, activeOrder?.status]);
+  }, [postPayStep, activeOrder?.id, activeOrder?.status]);
 
   // Unified print pricing calculations (NO rounding; single source of truth via pricing.ts)
   const isSpecialtyPrint =
@@ -212,56 +230,129 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
   const flatBundleDeliveryFee = 15;
   const extraTripsSaved = Math.max(0, (bundleCount - 1) * flatBundleDeliveryFee);
 
-  const leaveInfo = calculateLeaveTimeInfo(readyMinutesLeft, shop.walkTime || '2 min walk');
+  const computedDistance = computeShopDistance(userCoords, shop.coords);
+  const leaveInfo = calculateLeaveTimeInfo(
+    readySecondsLeft,
+    computedDistance?.travelTimeLabel || '3 min walk'
+  );
   const mapsWalkingUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
     `${shop.name}, ${shop.address}`
   )}&travelmode=walking`;
 
-  const handlePayForPrint = () => {
+  const handlePayForPrint = async () => {
+    if (!escrowSetupDone) return;
     setIsProcessing(true);
-    setTimeout(() => {
-      setIsProcessing(false);
-      const randomOtp = Math.floor(1000 + Math.random() * 9000).toString();
-      const newOrder: Order = {
-        id: `ord-${Date.now()}`,
-        orderNumber: `PP-${Math.floor(1000 + Math.random() * 9000)}`,
-        shopId: shop.id,
-        shopName: shop.name,
-        shopAddress: shop.address,
-        userEmail: userEmail || 'student@campus.edu',
-        userName: userName || 'Student',
-        file: doc,
-        preferences: {
-          ...preferences,
-          isBulkMode: activeBulkCopies > 0,
-          isSensitive,
-          copies: effectiveCopies,
-          bulkCopies: activeBulkCopies,
-        },
-        deliveryMethod: 'pickup',
-        deliveryFee: 0,
-        subtotal: printSubtotal + bindingFee + privacyCoverFee,
-        bulkDiscount,
-        totalAmount: printTotalAmount,
-        status: 'queued',
-        pickupRackNumber: 'Rack #04',
-        privacyEnvelope: isSensitive,
-        collectionOtp: randomOtp,
-        createdAt: new Date().toISOString(),
-        estimatedReadyTime: 'In ~4 mins',
-        upiTransactionId: `UPI-${Math.floor(100000000000 + Math.random() * 900000000000)}`,
-        canCancel: true,
-      };
 
-      fetch('/api/orders', {
+    // Strictly generate sensitive-doc OTP only when privacyEnvelope is enabled.
+    const sensitiveOtp = isSensitive ? generateStrongOtp() : '';
+    const baseOrder: Order = {
+      id: `ord-${Date.now()}`,
+      orderNumber: `PP-${generateStrongOtp()}`,
+      shopId: shop.id,
+      shopName: shop.name,
+      shopAddress: shop.address,
+      userEmail: userEmail || 'student@campus.edu',
+      userName: userName || 'Student',
+      ownerUserKey: ownerUserKey || undefined,
+      isDemoOrder: Boolean(isDemoStudent),
+      file: doc,
+      preferences: {
+        ...preferences,
+        isBulkMode: activeBulkCopies > 0,
+        isSensitive,
+        copies: effectiveCopies,
+        bulkCopies: activeBulkCopies,
+      },
+      deliveryMethod: 'pickup',
+      deliveryFee: 0,
+      subtotal: printSubtotal + bindingFee + privacyCoverFee,
+      bulkDiscount,
+      totalAmount: printTotalAmount,
+      status: 'queued',
+      pickupRackNumber: 'Rack #04',
+      privacyEnvelope: isSensitive,
+      collectionOtp: sensitiveOtp,
+      hasSensitiveOtp: isSensitive,
+      escrowStatus: 'held',
+      escrowSetupMethod: selectedUpiApp,
+      createdAt: new Date().toISOString(),
+      estimatedReadyTime: 'In ~4 mins',
+      upiTransactionId: `ESCROW-${Date.now().toString().slice(-10)}`,
+      canCancel: true,
+    };
+
+    let finalOrder = baseOrder;
+    try {
+      const res = await fetch('/api/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newOrder),
-      }).catch((e) => console.warn('Order sync fallback:', e));
+        body: JSON.stringify(baseOrder),
+      });
+      if (res.ok) {
+        const created = await res.json();
+        finalOrder = {
+          ...baseOrder,
+          ...created,
+          collectionOtp: isSensitive ? created.collectionOtp || sensitiveOtp : '',
+          cashClearOtp: created.cashClearOtp || baseOrder.cashClearOtp,
+        };
+      }
+    } catch (e) {
+      console.warn('Order sync fallback:', e);
+    }
 
-      setPostPayStep('choose_fulfillment');
-      onOrderCreated(newOrder, true);
-    }, 950);
+    setIsProcessing(false);
+    setPostPayStep('choose_fulfillment');
+    onOrderCreated(finalOrder, true);
+  };
+
+  const handlePayNowClearEscrow = async () => {
+    if (!activeOrder) return;
+    setIsClearingEscrow(true);
+    const nowIso = new Date().toISOString();
+    onPatchOrder?.(activeOrder.id, {
+      escrowStatus: 'cleared_app',
+      escrowClearedAt: nowIso,
+      cashPaymentRequested: false,
+    });
+    try {
+      await fetch(`/api/orders/${activeOrder.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ escrowStatus: 'cleared_app', cashPaymentRequested: false }),
+      });
+    } catch {
+      // Non-fatal local sync already updated
+    } finally {
+      setIsClearingEscrow(false);
+    }
+  };
+
+  const handleRequestCashEscrowOtp = async () => {
+    if (!activeOrder || activeOrder.deliveryMethod !== 'pickup') return;
+    setIsRequestingCashOtp(true);
+    let generatedOtp = activeOrder.cashClearOtp || generateStrongOtp();
+    try {
+      const res = await fetch(`/api/orders/${activeOrder.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cashPaymentRequested: true }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (typeof data.cashClearOtp === 'string' && data.cashClearOtp.length === 4) {
+          generatedOtp = data.cashClearOtp;
+        }
+      }
+    } catch {
+      // Local CSPRNG fallback keeps student flow usable offline
+    }
+    onPatchOrder?.(activeOrder.id, {
+      cashPaymentRequested: true,
+      cashClearOtp: generatedOtp,
+      hasCashOtp: true,
+    });
+    setIsRequestingCashOtp(false);
   };
 
   const handleChooseSelfPickup = () => {
@@ -301,20 +392,19 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
   };
 
   const handleCopyUpi = () => {
-    if (!shopUpiId.trim()) return;
-    navigator.clipboard?.writeText(shopUpiId.trim());
+    navigator.clipboard?.writeText(escrowUpiHandle);
     setCopiedUpi(true);
     setTimeout(() => setCopiedUpi(false), 2000);
   };
 
-  const hasValidUpi = isValidUpiId(shopUpiId);
+  const hasValidUpi = true;
   const upiPaymentParams = {
-    upiId: shopUpiId.trim(),
-    payeeName: shop.name,
+    upiId: escrowUpiHandle,
+    payeeName: PLATFORM_ESCROW_PAYEE_NAME,
     amount: printTotalAmount,
-    note: `PaperPal ${doc.name.slice(0, 32)}`,
+    note: `PaperPal Escrow ${doc.name.slice(0, 24)}`,
   };
-  const upiQrUrl = hasValidUpi ? buildUpiQrImageUrl(upiPaymentParams) : '';
+  const upiQrUrl = buildUpiQrImageUrl(upiPaymentParams);
 
   const upiMethods = [
     { id: 'gpay' as const, label: 'Google Pay', app: 'gpay' as const },
@@ -420,7 +510,7 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <Navigation className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
-                    {shop.walkTime} · Google Maps
+                    {computedDistance ? `${computedDistance.distanceLabel} · ${computedDistance.travelTimeLabel}` : 'Open Google Maps'}
                   </span>
                 </div>
               </div>
@@ -803,59 +893,96 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
       );
     }
 
-    // 5. Self-Pickup Live Order Tracking + Estimated Leave Time + Google Maps Redirect
+    // 5. Self-Pickup Live Order Tracking + Estimated Leave Time (in seconds!) + Escrow & Strict Private OTP
+    const isCancelled = activeOrder.status === 'cancelled';
+    const isDelivered = activeOrder.status === 'delivered';
     const isPrintingOrBeyond =
       activeOrder.status === 'printing' ||
       activeOrder.status === 'ready' ||
       activeOrder.status === 'delivered';
+    const escrowStatus = isCancelled ? 'refunded' : activeOrder.escrowStatus || 'held';
+    const showOtpBox = shouldShowPickupOtp(activeOrder);
+    const activePrivateOtp = activeOrder.privacyEnvelope
+      ? activeOrder.collectionOtp
+      : activeOrder.cashClearOtp || '';
 
     return (
       <div className="space-y-6 w-full pt-1">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left 7 Cols: Progress + Departure Timer + Google Maps */}
+          {/* Left 7 Cols: Progress + Departure Timer (or Cancelled banner) */}
           <div className="lg:col-span-7 space-y-5">
-            {/* Estimated Time to Leave Highlight Card */}
-            <div className="rounded-lg bg-gradient-to-br from-teal-900 via-[#0e2d35] to-[#0a1d24] text-white border border-teal-500/35 p-6 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="space-y-1">
-                <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-teal-300">
-                  <Clock className="w-3.5 h-3.5" />
-                  <span>Estimated Time to Leave</span>
+            {isCancelled ? (
+              <div className="rounded-lg bg-gradient-to-br from-rose-950 via-[#2a1219] to-slate-950 text-white border border-rose-500/40 p-6 shadow-md space-y-1.5">
+                <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-rose-300">
+                  <Ban className="w-3.5 h-3.5" />
+                  <span>Order Cancelled</span>
                 </div>
-                <div className="text-3xl font-extrabold tracking-tight tabular-nums">
-                  {activeOrder.status === 'ready'
-                    ? 'Ready — Walk over now'
-                    : activeOrder.status === 'delivered'
-                    ? 'Collected'
-                    : leaveInfo.statusLabel}
+                <div className="text-3xl font-extrabold tracking-tight">
+                  Order Cancelled
                 </div>
-                <p className="text-xs text-teal-100/80">
-                  {activeOrder.status === 'ready'
-                    ? `Sitting sealed in ${activeOrder.pickupRackNumber || 'Rack #04'} at ${shop.name}.`
-                    : activeOrder.status === 'delivered'
-                    ? 'Thank you for printing with PaperPal!'
-                    : leaveInfo.detailLabel}
+                <p className="text-xs text-rose-100/85">
+                  Escrow released · ₹0 charged. The held amount of {formatRupees(activeOrder.totalAmount)} has been returned back to your account.
                 </p>
               </div>
-              <a
-                href={mapsWalkingUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="shrink-0 px-4 py-3 rounded-md bg-teal-400 hover:bg-teal-300 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 transition-colors"
-              >
-                <Navigation className="w-4 h-4" />
-                <span>Open in Google Maps</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
-            </div>
+            ) : (
+              <div className="rounded-lg bg-gradient-to-br from-teal-900 via-[#0e2d35] to-[#0a1d24] text-white border border-teal-500/35 p-6 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-teal-300">
+                    <Clock className="w-3.5 h-3.5" />
+                    <span>Estimated Time to Leave</span>
+                  </div>
+                  <div className="text-3xl font-extrabold tracking-tight tabular-nums">
+                    {activeOrder.status === 'ready'
+                      ? 'Ready — Walk over now'
+                      : isDelivered
+                      ? 'Collected'
+                      : leaveInfo.statusLabel}
+                  </div>
+                  <p className="text-xs text-teal-100/80">
+                    {activeOrder.status === 'ready'
+                      ? `Waiting at ${activeOrder.pickupRackNumber || 'Rack #04'} at ${shop.name}.`
+                      : isDelivered
+                      ? 'Thank you for printing with PaperPal!'
+                      : leaveInfo.detailLabel}
+                  </p>
+                </div>
+                <a
+                  href={mapsWalkingUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="shrink-0 px-4 py-3 rounded-md bg-teal-400 hover:bg-teal-300 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 transition-colors"
+                >
+                  <Navigation className="w-4 h-4" />
+                  <span>Open in Google Maps</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              </div>
+            )}
 
             {/* Live 4-Step Order Progress */}
             <div className="bg-white dark:bg-[#0e1820] rounded-lg border border-slate-200 dark:border-slate-800 p-6 shadow-xs">
               <div className="flex items-start gap-4">
-                <div className="w-11 h-11 rounded-md bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 flex items-center justify-center shrink-0">
-                  <Receipt className="w-5 h-5 text-teal-600 dark:text-teal-400" />
+                <div
+                  className={`w-11 h-11 rounded-md border flex items-center justify-center shrink-0 ${
+                    isCancelled
+                      ? 'bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-800'
+                      : 'bg-teal-50 dark:bg-teal-950/60 border-teal-200 dark:border-teal-800'
+                  }`}
+                >
+                  {isCancelled ? (
+                    <Ban className="w-5 h-5 text-rose-600 dark:text-rose-400" />
+                  ) : (
+                    <Receipt className="w-5 h-5 text-teal-600 dark:text-teal-400" />
+                  )}
                 </div>
                 <div>
-                  <div className="text-xs font-semibold text-teal-600 dark:text-teal-400 tabular-nums">
+                  <div
+                    className={`text-xs font-semibold tabular-nums ${
+                      isCancelled
+                        ? 'text-rose-600 dark:text-rose-400'
+                        : 'text-teal-600 dark:text-teal-400'
+                    }`}
+                  >
                     Order #{activeOrder.orderNumber} · Self Pickup (Free)
                   </div>
                   <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white mt-0.5">
@@ -865,45 +992,63 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                       ? 'Now Printing at Shop'
                       : activeOrder.status === 'ready'
                       ? 'Ready at Assigned Rack'
-                      : activeOrder.status === 'delivered'
+                      : isDelivered
                       ? 'Order Collected'
                       : 'Order Cancelled'}
                   </h1>
                   <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-                    {activeOrder.shopName} · {activeOrder.shopAddress} ({shop.distance})
+                    {computedDistance
+                      ? `${activeOrder.shopName} · ${activeOrder.shopAddress} (${computedDistance.distanceLabel})`
+                      : `${activeOrder.shopName} · ${activeOrder.shopAddress}`}
                   </p>
                 </div>
               </div>
 
-              <div className="grid grid-cols-4 gap-3 mt-6 pt-6 border-t border-slate-100 dark:border-slate-800 text-center">
-                {[
-                  { n: 1, title: 'Queued', sub: 'Position #2', active: activeOrder.status !== 'cancelled' },
-                  { n: 2, title: 'Printing', sub: 'Laser run', active: ['printing', 'ready', 'delivered'].includes(activeOrder.status) },
-                  { n: 3, title: 'Ready', sub: activeOrder.pickupRackNumber || 'Rack #04', active: ['ready', 'delivered'].includes(activeOrder.status) },
-                  { n: 4, title: 'Collected', sub: 'OTP verified', active: activeOrder.status === 'delivered' },
-                ].map((s) => (
-                  <div key={s.n} className="space-y-1.5">
-                    <div
-                      className={`w-8 h-8 rounded-full mx-auto flex items-center justify-center text-xs font-bold tabular-nums ${
-                        s.active
-                          ? 'bg-teal-600 dark:bg-teal-400 text-white dark:text-slate-950'
-                          : 'bg-slate-100 dark:bg-slate-800 text-slate-400'
-                      }`}
-                    >
-                      {s.n}
+              {!isCancelled && (
+                <div className="grid grid-cols-4 gap-3 mt-6 pt-6 border-t border-slate-100 dark:border-slate-800 text-center">
+                  {[
+                    { n: 1, title: 'Queued', sub: 'Position #2', active: true },
+                    { n: 2, title: 'Printing', sub: 'Laser run', active: ['printing', 'ready', 'delivered'].includes(activeOrder.status) },
+                    { n: 3, title: 'Ready', sub: activeOrder.pickupRackNumber || 'Rack #04', active: ['ready', 'delivered'].includes(activeOrder.status) },
+                    {
+                      n: 4,
+                      title: 'Collected',
+                      sub: activeOrder.privacyEnvelope ? 'OTP verified' : 'Counter confirm',
+                      active: isDelivered,
+                    },
+                  ].map((s) => (
+                    <div key={s.n} className="space-y-1.5">
+                      <div
+                        className={`w-8 h-8 rounded-full mx-auto flex items-center justify-center text-xs font-bold tabular-nums ${
+                          s.active
+                            ? 'bg-teal-600 dark:bg-teal-400 text-white dark:text-slate-950'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-400'
+                        }`}
+                      >
+                        {s.n}
+                      </div>
+                      <div className="text-xs font-semibold text-slate-900 dark:text-white">{s.title}</div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">{s.sub}</div>
                     </div>
-                    <div className="text-xs font-semibold text-slate-900 dark:text-white">{s.title}</div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400">{s.sub}</div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
 
+            {/* Payment & Escrow Status Card */}
             <div className="bg-white dark:bg-[#0e1820] rounded-lg border border-slate-200 dark:border-slate-800 p-5 shadow-xs space-y-3 text-xs">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
                 <span className="text-slate-500 dark:text-slate-400">Payment status</span>
-                <span className="font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
-                  Paid ₹{activeOrder.totalAmount.toFixed(2)} (Escrow held)
+                <span
+                  className={`font-semibold text-right tabular-nums ${
+                    isCancelled
+                      ? 'text-rose-600 dark:text-rose-400'
+                      : 'text-emerald-700 dark:text-emerald-400'
+                  }`}
+                >
+                  {isCancelled
+                    ? 'Cancelled · ₹0 charged (Escrow returned)'
+                    : `${getEscrowStatusLabel(escrowStatus)} · ${formatRupees(activeOrder.totalAmount)}`}
                 </span>
               </div>
               <div className="flex items-center justify-between">
@@ -912,27 +1057,68 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                   {activeOrder.file.name}
                 </span>
               </div>
-              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3">
-                <span className="text-slate-500 dark:text-slate-400">
-                  {isPrintingOrBeyond
-                    ? 'Printing underway — order can no longer be cancelled.'
-                    : 'Free cancellation available while queued.'}
-                </span>
-                {onCancelActiveOrder && (
-                  <button
-                    type="button"
-                    disabled={isPrintingOrBeyond || activeOrder.status === 'cancelled'}
-                    onClick={() => onCancelActiveOrder(activeOrder.id)}
-                    className="px-3.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 disabled:opacity-40 flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Ban className="w-3.5 h-3.5" />
-                    <span>{activeOrder.status === 'cancelled' ? 'Cancelled' : 'Cancel Order'}</span>
-                  </button>
-                )}
-              </div>
+
+              {/* Post-escrow 1-click Pay Now or Cash/Offline UPI (Pickup only) */}
+              {!isCancelled && escrowStatus === 'held' && (
+                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                    {isDelivered
+                      ? `Order completed! Pay now with one click to clear escrow immediately, or it auto-pays the shopkeeper in ${getRemainingAutoSettleLabel(activeOrder.completedAt)}.`
+                      : 'Your money is held safely in PaperPal Escrow. Pay now with 1 click once ready, or switch to Cash / Offline UPI when picking up at the counter.'}
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      disabled={isClearingEscrow}
+                      onClick={handlePayNowClearEscrow}
+                      className="py-2.5 px-3.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 btn-press-sm"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>{isClearingEscrow ? 'Clearing…' : 'Pay Now & Clear Escrow'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={isRequestingCashOtp || Boolean(activeOrder.cashPaymentRequested)}
+                      onClick={handleRequestCashEscrowOtp}
+                      className="py-2.5 px-3.5 rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#091218] hover:border-teal-500 text-slate-800 dark:text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 btn-press-sm"
+                    >
+                      <Lock className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                      <span>
+                        {activeOrder.cashPaymentRequested
+                          ? 'Cash / Offline UPI OTP Ready'
+                          : isRequestingCashOtp
+                          ? 'Generating OTP…'
+                          : 'Paid Cash / Offline UPI at Shop'}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {!isCancelled && (
+                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3">
+                  <span className="text-slate-500 dark:text-slate-400">
+                    {isPrintingOrBeyond
+                      ? 'Printing underway — order can no longer be cancelled.'
+                      : 'Free cancellation available while queued (₹0 charged).'}
+                  </span>
+                  {onCancelActiveOrder && (
+                    <button
+                      type="button"
+                      disabled={isPrintingOrBeyond}
+                      onClick={() => setShowCancelConfirmModal(true)}
+                      className="px-3.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 disabled:opacity-40 flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Ban className="w-3.5 h-3.5" />
+                      <span>Cancel Order</span>
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
 
-            {(activeOrder.status === 'ready' || activeOrder.status === 'delivered') &&
+            {(activeOrder.status === 'ready' || isDelivered) &&
               (activeOrder.isReviewed ? (
                 <div className="p-5 rounded-lg bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-900 dark:text-emerald-200">
                   <span className="font-semibold text-sm block mb-0.5">
@@ -951,75 +1137,119 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
               ))}
           </div>
 
-          {/* Right 5 Cols: OTP + Rack + Status Simulator */}
+          {/* Right 5 Cols: Strict Private OTP / No-OTP Counter Info + Actions */}
           <div className="lg:col-span-5 space-y-5">
-            <div className="bg-slate-900 text-white rounded-lg border border-slate-800 p-6 shadow-sm space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-xs font-semibold text-teal-400">
-                  <ShieldCheck className="w-4 h-4" />
-                  <span>Collection Passcode &amp; Rack</span>
+            {!isCancelled && (
+              showOtpBox && activePrivateOtp ? (
+                <div className="bg-slate-900 text-white rounded-lg border border-slate-800 p-6 shadow-sm space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-teal-400">
+                      <Lock className="w-4 h-4" />
+                      <span>
+                        {activeOrder.privacyEnvelope
+                          ? 'Sealed Envelope OTP'
+                          : 'Cash / Offline UPI Escrow OTP'}
+                      </span>
+                    </div>
+                    <span className="text-[11px] text-slate-400">Private to you</span>
+                  </div>
+                  <div className="p-4 rounded-md bg-white/5 border border-white/10 flex items-center justify-between gap-4">
+                    <div>
+                      <div className="text-xs text-slate-400">
+                        {activeOrder.privacyEnvelope
+                          ? 'Share only when collecting your sealed sleeve:'
+                          : 'Share after paying cash / offline UPI at counter:'}
+                      </div>
+                      <div className="text-3xl font-bold tracking-widest mt-1 flex items-center gap-3 tabular-nums font-mono">
+                        <span>{activePrivateOtp}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyOtp(activePrivateOtp)}
+                          aria-label="Copy OTP"
+                          className="p-1.5 rounded-md bg-white/10 hover:bg-white/20 text-white cursor-pointer"
+                        >
+                          {copiedOtp ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-xs text-slate-400">Assigned Rack</div>
+                      <div className="text-xl font-bold text-teal-400 tabular-nums">
+                        {activeOrder.pickupRackNumber || 'Rack #04'}
+                      </div>
+                    </div>
+                  </div>
+                  <p className="text-xs text-teal-200/80 leading-relaxed">
+                    {activeOrder.privacyEnvelope
+                      ? 'Sealed in a tamper-evident sleeve. Shopkeepers cannot see this OTP until you share it.'
+                      : 'Once you pay cash or offline UPI at the shop, share this OTP so the shopkeeper clears your escrow hold and returns your money.'}
+                  </p>
                 </div>
-                <span className="text-[11px] text-slate-400">Dynamic OTP</span>
-              </div>
-              <div className="p-4 rounded-md bg-white/5 border border-white/10 flex items-center justify-between gap-4">
-                <div>
-                  <div className="text-xs text-slate-400">Show at rack or counter:</div>
-                  <div className="text-3xl font-bold tracking-widest mt-1 flex items-center gap-3 tabular-nums font-mono">
-                    <span>{activeOrder.collectionOtp}</span>
+              ) : (
+                <div className="bg-slate-900 text-white rounded-lg border border-slate-800 p-6 shadow-sm space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-teal-400">
+                      <PackageCheck className="w-4 h-4" />
+                      <span>Pickup Counter Details</span>
+                    </div>
+                    <span className="text-[11px] text-emerald-300 font-semibold">No OTP Needed</span>
+                  </div>
+                  <div className="p-4 rounded-md bg-white/5 border border-white/10 flex items-center justify-between gap-4">
+                    <div>
+                      <div className="text-xs text-slate-400">Show order number or name:</div>
+                      <div className="text-2xl font-extrabold tracking-tight mt-0.5 font-mono">
+                        #{activeOrder.orderNumber}
+                      </div>
+                      <div className="text-xs text-slate-300 mt-0.5">{activeOrder.userName}</div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-xs text-slate-400">Assigned Rack</div>
+                      <div className="text-xl font-bold text-teal-400 tabular-nums">
+                        {activeOrder.pickupRackNumber || 'Rack #04'}
+                      </div>
+                    </div>
+                  </div>
+                  <p className="text-xs text-slate-300 leading-relaxed">
+                    Standard pickup orders do not require an OTP. Tell the shopkeeper your order number or name and they will mark it delivered.
+                  </p>
+                </div>
+              )
+            )}
+
+            {!isCancelled && (
+              <div className="p-5 rounded-lg bg-white dark:bg-[#0e1820] border border-slate-200 dark:border-slate-800 space-y-3">
+                <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
+                  Simulate Order Status
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  {(['printing', 'ready', 'delivered'] as const).map((st, idx) => (
                     <button
+                      key={st}
                       type="button"
-                      onClick={() => handleCopyOtp(activeOrder.collectionOtp)}
-                      aria-label="Copy OTP"
-                      className="p-1.5 rounded-md bg-white/10 hover:bg-white/20 text-white cursor-pointer"
+                      onClick={() => onUpdateOrderStatus?.(activeOrder.id, st)}
+                      className={`px-3 py-1.5 rounded-md border text-xs font-semibold cursor-pointer transition-colors ${
+                        activeOrder.status === st
+                          ? 'bg-teal-600 text-white border-teal-600'
+                          : 'bg-slate-50 dark:bg-[#091218] text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-teal-500'
+                      }`}
                     >
-                      {copiedOtp ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+                      {idx + 1}. {st === 'printing' ? 'Printing' : st === 'ready' ? 'Ready at Rack' : 'Collected'}
                     </button>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <div className="text-xs text-slate-400">Assigned Rack</div>
-                  <div className="text-xl font-bold text-teal-400 tabular-nums">
-                    {activeOrder.pickupRackNumber || 'Rack #04'}
-                  </div>
+                  ))}
                 </div>
               </div>
-              {activeOrder.privacyEnvelope && (
-                <p className="text-xs text-teal-200/80">
-                  Sealed in a tamper-evident sleeve. Shop cannot inspect contents.
-                </p>
+            )}
+
+            <div className={`grid gap-2.5 ${isCancelled ? 'grid-cols-1' : 'grid-cols-2'}`}>
+              {!isCancelled && (
+                <button
+                  type="button"
+                  onClick={() => setPostPayStep('choose_fulfillment')}
+                  className="py-3 px-4 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0e1820] hover:border-teal-500 text-slate-700 dark:text-slate-200 font-semibold text-xs cursor-pointer"
+                >
+                  Switch to Delivery
+                </button>
               )}
-            </div>
-
-            <div className="p-5 rounded-lg bg-white dark:bg-[#0e1820] border border-slate-200 dark:border-slate-800 space-y-3">
-              <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
-                Simulate Order Status
-              </span>
-              <div className="flex flex-wrap gap-2">
-                {(['printing', 'ready', 'delivered'] as const).map((st, idx) => (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() => onUpdateOrderStatus?.(activeOrder.id, st)}
-                    className={`px-3 py-1.5 rounded-md border text-xs font-semibold cursor-pointer transition-colors ${
-                      activeOrder.status === st
-                        ? 'bg-teal-600 text-white border-teal-600'
-                        : 'bg-slate-50 dark:bg-[#091218] text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-teal-500'
-                    }`}
-                  >
-                    {idx + 1}. {st === 'printing' ? 'Printing' : st === 'ready' ? 'Ready at Rack' : 'Collected'}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => setPostPayStep('choose_fulfillment')}
-                className="py-3 px-4 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0e1820] hover:border-teal-500 text-slate-700 dark:text-slate-200 font-semibold text-xs cursor-pointer"
-              >
-                Switch to Delivery
-              </button>
               <button
                 type="button"
                 onClick={onGoHome}
@@ -1030,6 +1260,63 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
             </div>
           </div>
         </div>
+
+        {/* Cancel Order Confirmation Modal */}
+        <AnimatePresence>
+          {showCancelConfirmModal && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-xs"
+              onClick={() => setShowCancelConfirmModal(false)}
+            >
+              <motion.div
+                initial={{ opacity: 0, scale: 0.94, y: 10 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95, y: 8 }}
+                onClick={(e) => e.stopPropagation()}
+                role="dialog"
+                aria-modal="true"
+                aria-label="Confirm order cancellation"
+                className="w-full max-w-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0e1820] p-6 shadow-2xl space-y-4"
+              >
+                <div className="w-11 h-11 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 flex items-center justify-center text-rose-600 dark:text-rose-400">
+                  <Ban className="w-5 h-5" />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
+                    Cancel Order #{activeOrder.orderNumber}?
+                  </h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    No money will be deducted. Your escrow hold of{' '}
+                    <strong className="tabular-nums">{formatRupees(activeOrder.totalAmount)}</strong>{' '}
+                    will be released and returned to your account immediately.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setShowCancelConfirmModal(false)}
+                    className="flex-1 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    Keep Order
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowCancelConfirmModal(false);
+                      onCancelActiveOrder?.(activeOrder.id);
+                    }}
+                    className="flex-1 py-2.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
+                  >
+                    Yes, Cancel Order
+                  </button>
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     );
   }
@@ -1272,80 +1559,82 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
             </div>
           </div>
 
-          {/* Real UPI Payment App Deep Links + Shop UPI VPA */}
+          {/* PaperPal Platform UPI Escrow Setup */}
           <div className="p-5 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <label
-                htmlFor="shop-upi-input"
-                className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400"
-              >
-                Pay Directly via UPI App
-              </label>
-              <span className="text-[11px] font-medium text-teal-700 dark:text-teal-300 inline-flex items-center gap-1">
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-teal-700 dark:text-teal-300">
+                <ShieldCheck className="w-4 h-4" />
+                <span>UPI Escrow Setup (Required Before Order)</span>
+              </div>
+              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 inline-flex items-center gap-1">
                 <Smartphone className="w-3 h-3" />
-                Opens your installed app
+                Held by PaperPal Platform
               </span>
             </div>
 
-            {/* Shop UPI ID input + Copy button */}
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-2">
-                <input
-                  id="shop-upi-input"
-                  type="text"
-                  value={shopUpiId}
-                  onChange={(e) => setShopUpiId(e.target.value)}
-                  placeholder="Enter shop UPI ID (e.g. shopname@okhdfcbank)"
-                  className="flex-1 min-w-0 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#091218] px-3 py-2 text-xs sm:text-sm font-mono text-slate-900 dark:text-white focus:outline-hidden focus:border-teal-500"
-                />
-                <button
-                  type="button"
-                  disabled={!shopUpiId.trim()}
-                  onClick={handleCopyUpi}
-                  className="px-3 py-2 rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 hover:border-teal-500 text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-40 btn-press-sm"
-                >
-                  {copiedUpi ? (
-                    <>
-                      <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                      <span>Copied</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>Copy</span>
-                    </>
-                  )}
-                </button>
+            <div className="p-3.5 rounded-lg bg-teal-50/80 dark:bg-teal-950/40 border border-teal-200/80 dark:border-teal-800/70 space-y-1.5 text-xs text-slate-700 dark:text-slate-200">
+              <div className="font-bold text-teal-900 dark:text-teal-200">
+                How PaperPal UPI Escrow protects your money
               </div>
-              {!hasValidUpi && (
-                <p className="text-[11px] text-amber-700 dark:text-amber-300">
-                  {shop.upiId
-                    ? 'Enter a valid UPI ID (example@bank) to launch payment apps.'
-                    : 'This shop has not saved a merchant UPI ID yet. Enter the UPI ID from the shop counter QR to pay directly in your app, or confirm order for counter payment.'}
-                </p>
-              )}
+              <ul className="space-y-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300 list-disc pl-4">
+                <li>
+                  Your payment is held safely with PaperPal Escrow (<strong>{escrowUpiHandle}</strong>) — never sent directly before printing.
+                </li>
+                <li>
+                  If the order is <strong>cancelled</strong>, ₹0 is cut and the full amount returns automatically.
+                </li>
+                <li>
+                  After completion, tap <strong>Pay Now &amp; Clear Escrow</strong> in one click (or pay cash/offline UPI at pickup to release escrow with your OTP). Unpaid completed orders auto-settle to the shop after <strong>24 hours</strong>.
+                </li>
+              </ul>
             </div>
 
-            {/* Deep-link Payment App Buttons */}
+            {/* Platform Escrow UPI Handle Copy Row */}
+            <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#091218]">
+              <div className="min-w-0">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  PaperPal Escrow Handle
+                </div>
+                <div className="text-xs sm:text-sm font-mono font-bold text-slate-900 dark:text-white truncate">
+                  {escrowUpiHandle}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleCopyUpi}
+                className="px-3 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-teal-500 text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 shrink-0 cursor-pointer btn-press-sm"
+              >
+                {copiedUpi ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                    <span>Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Copy</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {/* Deep-link Payment App Buttons to Platform Escrow */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               {upiMethods.map((m) => {
                 const isQr = m.id === 'qr';
-                if (isQr || !hasValidUpi) {
+                if (isQr) {
                   return (
                     <button
                       key={m.id}
                       type="button"
                       onClick={() => setSelectedUpiApp(m.id)}
-                      disabled={!isQr && !hasValidUpi}
-                      className={`py-3 px-3 rounded-md border text-xs font-bold transition-all flex items-center justify-center gap-1.5 btn-press-sm ${
-                        !isQr && !hasValidUpi
-                          ? 'opacity-45 cursor-not-allowed bg-slate-100 dark:bg-slate-900/50 text-slate-500 border-slate-200 dark:border-slate-800'
-                          : selectedUpiApp === m.id
-                          ? 'cursor-pointer bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 border-teal-600 dark:border-teal-400 ring-1 ring-teal-500/20'
-                          : 'cursor-pointer bg-slate-50/70 dark:bg-[#091218] text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-teal-400'
+                      className={`py-3 px-3 rounded-md border text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer btn-press-sm ${
+                        selectedUpiApp === m.id
+                          ? 'bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 border-teal-600 dark:border-teal-400 ring-1 ring-teal-500/20'
+                          : 'bg-slate-50/70 dark:bg-[#091218] text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-teal-400'
                       }`}
                     >
-                      {isQr && <QrCode className="w-3.5 h-3.5" />}
+                      <QrCode className="w-3.5 h-3.5" />
                       <span>{m.label}</span>
                     </button>
                   );
@@ -1370,26 +1659,11 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
               })}
             </div>
 
-            {hasValidUpi && (
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <a
-                  href={buildUpiDeepLink('generic', upiPaymentParams)}
-                  className="inline-flex items-center gap-1.5 text-xs font-bold text-teal-700 dark:text-teal-300 hover:underline"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  <span>Open Any Installed UPI App ({formatRupees(printTotalAmount)})</span>
-                </a>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                  After paying, tap confirm below
-                </span>
-              </div>
-            )}
-
-            {selectedUpiApp === 'qr' && hasValidUpi && (
+            {selectedUpiApp === 'qr' && (
               <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#091218] flex flex-col sm:flex-row items-center gap-4">
                 <img
                   src={upiQrUrl}
-                  alt={`UPI QR code for ${shop.name}`}
+                  alt="PaperPal Escrow UPI QR code"
                   className="w-36 h-36 rounded-md border border-slate-200 dark:border-slate-700 bg-white p-1 shrink-0"
                 />
                 <div className="text-center sm:text-left space-y-1">
@@ -1397,14 +1671,52 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                     Scan with GPay, PhonePe, Paytm, or BHIM
                   </div>
                   <div className="text-xs font-mono text-teal-700 dark:text-teal-300 break-all">
-                    {shopUpiId.trim()}
+                    {escrowUpiHandle}
                   </div>
                   <div className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                    Amount pre-filled: <strong>{formatRupees(printTotalAmount)}</strong>
+                    Escrow hold amount: <strong>{formatRupees(printTotalAmount)}</strong>
                   </div>
                 </div>
               </div>
             )}
+
+            {/* Explicit Escrow Setup Confirmation */}
+            <button
+              type="button"
+              onClick={() => setEscrowSetupDone((v) => !v)}
+              className={`w-full p-3.5 rounded-lg border flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
+                escrowSetupDone
+                  ? 'bg-emerald-50 dark:bg-emerald-950/45 border-emerald-500/70 text-emerald-900 dark:text-emerald-200'
+                  : 'bg-white dark:bg-[#091218] border-slate-300 dark:border-slate-700 hover:border-teal-500 text-slate-800 dark:text-slate-200'
+              }`}
+            >
+              <div className="flex items-center gap-2.5">
+                <div
+                  className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${
+                    escrowSetupDone
+                      ? 'bg-emerald-600 border-emerald-600 text-white'
+                      : 'border-slate-400 dark:border-slate-600'
+                  }`}
+                >
+                  {escrowSetupDone && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                </div>
+                <div>
+                  <div className="text-xs font-bold">
+                    {escrowSetupDone ? 'UPI Escrow Setup Completed' : 'Complete UPI Escrow Setup'}
+                  </div>
+                  <div className="text-[11px] opacity-80">
+                    {escrowSetupDone
+                      ? `Ready to hold ${formatRupees(printTotalAmount)} safely until print completion.`
+                      : 'Tap to confirm you have authorized the PaperPal Escrow hold before placing order.'}
+                  </div>
+                </div>
+              </div>
+              <ShieldCheck
+                className={`w-5 h-5 shrink-0 ${
+                  escrowSetupDone ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'
+                }`}
+              />
+            </button>
           </div>
         </div>
 
@@ -1518,21 +1830,21 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
             <div className="space-y-2.5 pt-1">
               <button
                 type="button"
-                disabled={isProcessing}
+                disabled={isProcessing || !escrowSetupDone}
                 onClick={handlePayForPrint}
-                className="w-full py-3.5 rounded-md bg-teal-600 hover:bg-teal-700 dark:bg-teal-400 dark:hover:bg-teal-300 text-white dark:text-slate-950 font-bold text-sm btn-press flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 tabular-nums transition-colors"
+                className="w-full py-3.5 rounded-md bg-teal-600 hover:bg-teal-700 dark:bg-teal-400 dark:hover:bg-teal-300 text-white dark:text-slate-950 font-bold text-sm btn-press flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed tabular-nums transition-colors"
               >
                 {isProcessing ? (
                   <>
                     <RefreshCw className="w-4 h-4 animate-spin" />
-                    <span>Confirming Order…</span>
+                    <span>Holding in Escrow…</span>
                   </>
                 ) : (
                   <>
                     <span>
-                      {hasValidUpi
-                        ? `I've Paid · Confirm ${formatRupees(printTotalAmount)} Order`
-                        : `Confirm Order · Pay ${formatRupees(printTotalAmount)}`}
+                      {escrowSetupDone
+                        ? `Confirm Order & Hold ${formatRupees(printTotalAmount)} in Escrow`
+                        : 'Complete UPI Escrow Setup First'}
                     </span>
                     <ArrowRight className="w-4 h-4" />
                   </>

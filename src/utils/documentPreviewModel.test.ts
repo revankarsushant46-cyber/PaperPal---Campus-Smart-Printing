@@ -61,13 +61,17 @@ test('Merged quick commerce order waives extra delivery fees', () => {
   assert.equal(pickup.finalTotal, 50);
 });
 
-test('calculateLeaveTimeInfo computes leave timing from walk duration', () => {
-  const ahead = calculateLeaveTimeInfo(4, '1.5 min walk');
+test('calculateLeaveTimeInfo computes leave timing in seconds from walk duration', () => {
+  const ahead = calculateLeaveTimeInfo(240, '1.5 min walk');
   assert.equal(ahead.walkMinutes, 1.5);
-  assert.equal(ahead.leaveInMinutes, 2.5);
-  assert.equal(ahead.statusLabel, 'Leave in 2.5 min');
+  assert.equal(ahead.leaveInSeconds, 150);
+  assert.equal(ahead.statusLabel, 'Leave in 2m 30s');
 
-  const now = calculateLeaveTimeInfo(2, '4 min walk');
-  assert.equal(now.leaveInMinutes, 0);
+  const subMinute = calculateLeaveTimeInfo(234, '3 min walk');
+  assert.equal(subMinute.leaveInSeconds, 54);
+  assert.equal(subMinute.statusLabel, 'Leave in 54s');
+
+  const now = calculateLeaveTimeInfo(120, '4 min walk');
+  assert.equal(now.leaveInSeconds, 0);
   assert.equal(now.statusLabel, 'Leave now');
 });

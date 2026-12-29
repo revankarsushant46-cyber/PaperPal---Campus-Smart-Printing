@@ -7,19 +7,23 @@ import {
   getUnitRateUnit,
   getPerCopyAddonFee,
 } from '../utils/pricing';
+import { computeShopDistance, type UserLocationState } from '../utils/distance';
 
 interface ShopCardProps {
   shop: Shop;
   preferences?: PrintPreferences;
   onSelect: (shop: Shop) => void;
   showSpecialistBadge?: boolean;
+  userLocation?: UserLocationState | null;
 }
 
 export const ShopCard: React.FC<ShopCardProps> = ({
   shop,
   preferences,
   onSelect,
+  userLocation,
 }) => {
+  const computedDistance = computeShopDistance(userLocation?.coords, shop.coords);
   const unitEstimate = calculatePrintEstimate(
     shop,
     preferences ? { ...preferences, copies: 1, isBulkMode: false } : undefined
@@ -74,7 +78,7 @@ export const ShopCard: React.FC<ShopCardProps> = ({
       {/* Smooth readability veil blending the photo edge cleanly into the card surface */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-y-0 left-0 w-[56%] sm:w-[48%] max-w-[330px] bg-gradient-to-r from-transparent via-white/75 via-[54%] to-white dark:via-[#0e171e]/60 dark:to-[#0e171e]"
+        className="pointer-events-none absolute inset-y-0 left-0 w-[68%] sm:w-[48%] max-w-[330px] bg-gradient-to-r from-white/10 via-white/90 via-[44%] to-white dark:from-transparent dark:via-[#0e171e]/85 dark:to-[#0e171e]"
       />
 
       {/* Featured crown mark tucked flush in the top-left corner over the image */}
@@ -88,7 +92,7 @@ export const ShopCard: React.FC<ShopCardProps> = ({
       )}
 
       {/* Minimal High-Clarity Content: Shop Name, Distance, Total Price | Rating & Select */}
-      <div className="relative z-10 flex-1 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pl-26 sm:pl-38 md:pl-42 pr-4 sm:pr-5 py-4 min-w-0">
+      <div className="relative z-10 flex-1 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pl-28 sm:pl-38 md:pl-42 pr-4 sm:pr-5 py-4 min-w-0">
         {/* Middle: Big bold Shop Name + Distance + Total Estimated Price */}
         <div className="flex-1 min-w-0 w-full flex flex-col justify-center">
           <h3 className="font-extrabold text-slate-900 dark:text-white text-lg sm:text-xl leading-tight tracking-[-0.02em] group-hover:text-teal-700 dark:group-hover:text-teal-300 transition-colors">
@@ -97,8 +101,22 @@ export const ShopCard: React.FC<ShopCardProps> = ({
 
           <div className="flex items-center gap-3 mt-2.5 flex-wrap tabular-nums">
             <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 dark:text-slate-300">
-              <MapPin className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
-              <span>{shop.distance}</span>
+              <MapPin
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  computedDistance
+                    ? 'text-teal-600 dark:text-teal-400'
+                    : 'text-slate-400 dark:text-slate-500'
+                }`}
+              />
+              <span
+                className={
+                  computedDistance
+                    ? 'text-slate-700 dark:text-slate-200'
+                    : 'text-slate-400 dark:text-slate-500 font-medium text-xs'
+                }
+              >
+                {computedDistance ? computedDistance.distanceLabel : 'Set location'}
+              </span>
             </span>
 
             <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">

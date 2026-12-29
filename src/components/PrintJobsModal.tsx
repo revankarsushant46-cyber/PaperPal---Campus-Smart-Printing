@@ -13,8 +13,11 @@ import {
   Lock,
   Sparkles,
   FileText,
+  Receipt,
+  ShieldCheck,
 } from 'lucide-react';
 import { formatRupees } from '../utils/pricing';
+import { getEscrowStatusLabel, shouldShowPickupOtp } from '../utils/escrow';
 
 interface PrintJobsModalProps {
   isOpen: boolean;
@@ -250,11 +253,13 @@ export const PrintJobsModal: React.FC<PrintJobsModalProps> = ({
   const [tab, setTab] = useState<'ongoing' | 'past'>(
     ongoingOrders.length > 0 ? 'ongoing' : 'past'
   );
+  const [receiptOrder, setReceiptOrder] = useState<Order | null>(null);
 
   // Sync default tab smoothly whenever modal opens or ongoing count changes from 0 -> >0
   React.useEffect(() => {
     if (isOpen) {
       setTab(ongoingOrders.length > 0 ? 'ongoing' : 'past');
+      setReceiptOrder(null);
     }
   }, [isOpen, ongoingOrders.length]);
 
@@ -470,16 +475,39 @@ export const PrintJobsModal: React.FC<PrintJobsModalProps> = ({
                                 Sealed OTP
                               </span>
                             )}
-                            {isOngoing && order.collectionOtp && (
+                            {shouldShowPickupOtp(order) && (
                               <span className="font-mono font-bold text-slate-700 dark:text-slate-200">
-                                OTP: {order.collectionOtp}
+                                {order.privacyEnvelope
+                                  ? `Sealed OTP: ${order.collectionOtp}`
+                                  : `Cash OTP: ${order.cashClearOtp || '—'}`}
+                              </span>
+                            )}
+                            {!isOngoing && (
+                              <span
+                                className={`font-semibold ${
+                                  order.status === 'cancelled'
+                                    ? 'text-rose-600 dark:text-rose-400'
+                                    : 'text-emerald-700 dark:text-emerald-400'
+                                }`}
+                              >
+                                {getEscrowStatusLabel(
+                                  order.status === 'cancelled'
+                                    ? 'refunded'
+                                    : order.escrowStatus || 'auto_settled_24h'
+                                )}
                               </span>
                             )}
                           </div>
 
                           <button
                             type="button"
-                            onClick={() => onTrackOrder(order)}
+                            onClick={() => {
+                              if (isOngoing) {
+                                onTrackOrder(order);
+                              } else {
+                                setReceiptOrder(order);
+                              }
+                            }}
                             className={`px-3 py-1.5 rounded-md text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer btn-press-sm ${
                               isOngoing
                                 ? 'bg-teal-600 hover:bg-teal-700 dark:bg-teal-400 dark:hover:bg-teal-300 text-white dark:text-slate-950'
@@ -487,7 +515,11 @@ export const PrintJobsModal: React.FC<PrintJobsModalProps> = ({
                             }`}
                           >
                             <span>{isOngoing ? 'Track Order' : 'View Receipt'}</span>
-                            <ArrowRight className="w-3.5 h-3.5" />
+                            {isOngoing ? (
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            ) : (
+                              <Receipt className="w-3.5 h-3.5" />
+                            )}
                           </button>
                         </div>
                       </div>
@@ -496,6 +528,159 @@ export const PrintJobsModal: React.FC<PrintJobsModalProps> = ({
                 </div>
               )}
             </div>
+
+            {/* Mini Receipt Window for Past (Delivered / Cancelled) Orders */}
+            <AnimatePresence>
+              {receiptOrder && (
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="absolute inset-0 z-20 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-xs"
+                  onClick={() => setReceiptOrder(null)}
+                >
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.94, y: 10 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.95, y: 8 }}
+                    transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                    onClick={(e) => e.stopPropagation()}
+                    className="w-full max-w-md rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0e1820] shadow-2xl overflow-hidden"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Order receipt"
+                  >
+                    <div
+                      className={`h-1.5 w-full ${
+                        receiptOrder.status === 'cancelled'
+                          ? 'bg-rose-500'
+                          : 'bg-gradient-to-r from-emerald-500 to-teal-400'
+                      }`}
+                    />
+                    <div className="p-5 space-y-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-2.5">
+                          <div
+                            className={`w-9 h-9 rounded-lg flex items-center justify-center border ${
+                              receiptOrder.status === 'cancelled'
+                                ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400'
+                                : 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800 text-emerald-600 dark:text-emerald-400'
+                            }`}
+                          >
+                            {receiptOrder.status === 'cancelled' ? (
+                              <XCircle className="w-4.5 h-4.5" />
+                            ) : (
+                              <CheckCircle2 className="w-4.5 h-4.5" />
+                            )}
+                          </div>
+                          <div>
+                            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                              Order Receipt
+                            </div>
+                            <div className="text-base font-extrabold text-slate-900 dark:text-white font-mono">
+                              #{receiptOrder.orderNumber}
+                            </div>
+                          </div>
+                        </div>
+
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-xs font-bold ${
+                            receiptOrder.status === 'cancelled'
+                              ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800'
+                              : 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                          }`}
+                        >
+                          {receiptOrder.status === 'cancelled' ? 'Cancelled' : 'Delivered'}
+                        </span>
+                      </div>
+
+                      <div className="rounded-lg bg-slate-50 dark:bg-[#091218] border border-slate-200/80 dark:border-slate-800 p-3.5 space-y-2 text-xs">
+                        <div className="flex justify-between gap-3">
+                          <span className="text-slate-500 dark:text-slate-400">Document</span>
+                          <span className="font-semibold text-slate-900 dark:text-white text-right truncate max-w-[65%]">
+                            {receiptOrder.file?.name || 'Document.pdf'}
+                          </span>
+                        </div>
+                        <div className="flex justify-between gap-3">
+                          <span className="text-slate-500 dark:text-slate-400">Shop</span>
+                          <span className="font-semibold text-slate-900 dark:text-white text-right">
+                            {receiptOrder.shopName}
+                          </span>
+                        </div>
+                        <div className="flex justify-between gap-3">
+                          <span className="text-slate-500 dark:text-slate-400">Specs</span>
+                          <span className="font-semibold text-slate-900 dark:text-white text-right">
+                            {receiptOrder.preferences?.printType?.toUpperCase() || 'BW'} ·{' '}
+                            {receiptOrder.preferences?.format || 'A4'} ·{' '}
+                            {receiptOrder.preferences?.copies || 1}{' '}
+                            {(receiptOrder.preferences?.copies || 1) === 1 ? 'copy' : 'copies'}
+                          </span>
+                        </div>
+                        <div className="flex justify-between gap-3">
+                          <span className="text-slate-500 dark:text-slate-400">Placed On</span>
+                          <span className="font-semibold text-slate-900 dark:text-white text-right tabular-nums">
+                            {formatOrderDate(receiptOrder.createdAt)}
+                          </span>
+                        </div>
+                        <div className="flex justify-between gap-3">
+                          <span className="text-slate-500 dark:text-slate-400">Fulfillment</span>
+                          <span className="font-semibold text-slate-900 dark:text-white text-right">
+                            {receiptOrder.deliveryMethod === 'quick_commerce'
+                              ? 'Campus Delivery'
+                              : `Self Pickup (${receiptOrder.pickupRackNumber || 'Counter'})`}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-3.5 space-y-2 text-xs">
+                        <div className="flex items-center justify-between">
+                          <span className="text-slate-500 dark:text-slate-400 inline-flex items-center gap-1.5">
+                            <ShieldCheck className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                            <span>Escrow Status</span>
+                          </span>
+                          <span
+                            className={`font-bold text-right ${
+                              receiptOrder.status === 'cancelled'
+                                ? 'text-rose-600 dark:text-rose-400'
+                                : 'text-emerald-700 dark:text-emerald-400'
+                            }`}
+                          >
+                            {getEscrowStatusLabel(
+                              receiptOrder.status === 'cancelled'
+                                ? 'refunded'
+                                : receiptOrder.escrowStatus || 'auto_settled_24h'
+                            )}
+                          </span>
+                        </div>
+                        <div className="flex items-baseline justify-between pt-2 border-t border-dashed border-slate-200 dark:border-slate-700">
+                          <span className="font-bold text-slate-700 dark:text-slate-300">
+                            {receiptOrder.status === 'cancelled' ? 'Amount Charged' : 'Order Total'}
+                          </span>
+                          <span className="text-xl font-extrabold text-slate-900 dark:text-white tabular-nums">
+                            {receiptOrder.status === 'cancelled'
+                              ? '₹0.00'
+                              : formatRupees(receiptOrder.totalAmount)}
+                          </span>
+                        </div>
+                        {receiptOrder.status === 'cancelled' && (
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            Original hold of {formatRupees(receiptOrder.totalAmount)} was released back with ₹0 deducted.
+                          </p>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setReceiptOrder(null)}
+                        className="w-full py-2.5 rounded-lg bg-slate-900 dark:bg-teal-400 text-white dark:text-slate-950 font-bold text-xs cursor-pointer btn-press-sm"
+                      >
+                        Close Receipt
+                      </button>
+                    </div>
+                  </motion.div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </motion.div>
         </div>
       )}

@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import type { Shop, PrintPreferences, UploadedDoc, PreFlightReport, PreFlightIssue } from '../types';
 import { runPreflightScan } from '../services/preflightService';
 import { SAMPLE_DOCUMENTS } from '../data/mockShops';
+import { IS_DEV_MODE } from '../utils/envConfig';
 import {
   findDemoPdfFlagsByName,
   type DemoPdfSpellingFlag,
@@ -730,49 +731,55 @@ export const UploadPreFlightView: React.FC<UploadPreFlightViewProps> = ({
                 </p>
               </div>
 
-              {/* 3 Real Dummy PDF Demo Files */}
-              <div className="pt-5 border-t border-slate-100 dark:border-slate-800 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">
-                    <Sparkles className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
-                    <span>Sample PDF Files</span>
+              {/* Sample PDF Demo Files — Dev mode only (public link uses real user uploads) */}
+              {IS_DEV_MODE ? (
+                <div className="pt-5 border-t border-slate-100 dark:border-slate-800 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">
+                      <Sparkles className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                      <span>Sample PDF Files (Dev Only)</span>
+                    </div>
+                    <span className="text-[11px] text-slate-400 hidden sm:inline">
+                      2 PDFs contain spelling mistakes for flag-only detection; 1 is clean
+                    </span>
                   </div>
-                  <span className="text-[11px] text-slate-400 hidden sm:inline">
-                    2 PDFs contain spelling mistakes for flag-only detection; 1 is clean
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  {SAMPLE_DOCUMENTS.map((sample) => (
-                    <button
-                      key={sample.id}
-                      type="button"
-                      onClick={() => handleSelectSample(sample)}
-                      className="p-4 rounded-md border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#091218] hover:border-teal-500 dark:hover:border-teal-500 hover:bg-teal-50/40 dark:hover:bg-teal-950/25 text-left transition-all cursor-pointer group"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <FileText className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
-                        <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
-                          {sample.name}
-                        </span>
-                      </div>
-                      <div className="mt-2 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                        <span>
-                          {sample.pageCount} {sample.pageCount === 1 ? 'pg' : 'pgs'} · {sample.size}
-                        </span>
-                        {sample.hasTypoIssue ? (
-                          <span className="font-semibold text-amber-700 dark:text-amber-400">
-                            {sample.label}
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    {SAMPLE_DOCUMENTS.map((sample) => (
+                      <button
+                        key={sample.id}
+                        type="button"
+                        onClick={() => handleSelectSample(sample)}
+                        className="p-4 rounded-md border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#091218] hover:border-teal-500 dark:hover:border-teal-500 hover:bg-teal-50/40 dark:hover:bg-teal-950/25 text-left transition-all cursor-pointer group"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <FileText className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                          <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                            {sample.name}
                           </span>
-                        ) : (
-                          <span className="font-semibold text-emerald-700 dark:text-emerald-400">
-                            {sample.label}
+                        </div>
+                        <div className="mt-2 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                          <span>
+                            {sample.pageCount} {sample.pageCount === 1 ? 'pg' : 'pgs'} · {sample.size}
                           </span>
-                        )}
-                      </div>
-                    </button>
-                  ))}
+                          {sample.hasTypoIssue ? (
+                            <span className="font-semibold text-amber-700 dark:text-amber-400">
+                              {sample.label}
+                            </span>
+                          ) : (
+                            <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                              {sample.label}
+                            </span>
+                          )}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="pt-4 border-t border-slate-100 dark:border-slate-800 text-center text-xs text-slate-500 dark:text-slate-400">
+                  Upload any real PDF, DOCX, or image from your device to run live pre-flight checks and print preview.
+                </div>
+              )}
             </div>
           ) : (
             doc && (

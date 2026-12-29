@@ -25,11 +25,16 @@ import {
   Trash2,
 } from 'lucide-react';
 
+import { getEscrowStatusLabel } from '../utils/escrow';
+
 interface ShopOwnerDashboardProps {
   onBackToStudent: () => void;
   shopName?: string;
   shopAddress?: string;
+  shopId?: string;
+  sessionToken?: string;
   isDemoMode?: boolean;
+  isPublicMode?: boolean;
   canDeleteAccount?: boolean;
   onRequestLogout?: () => void;
   onRequestDeleteAccount?: () => void;
@@ -78,10 +83,11 @@ const DEMO_SHOP_ORDERS: Order[] = [
     status: 'printing',
     pickupRackNumber: 'Rack #04',
     privacyEnvelope: false,
-    collectionOtp: '7491',
+    collectionOtp: '',
+    escrowStatus: 'held',
     createdAt: new Date(Date.now() - 6 * 60 * 1000).toISOString(),
     estimatedReadyTime: 'In 3 mins',
-    upiTransactionId: 'UPI-98234871920',
+    upiTransactionId: 'ESCROW-98234871920',
     canCancel: false,
   },
   {
@@ -119,10 +125,12 @@ const DEMO_SHOP_ORDERS: Order[] = [
     status: 'ready',
     pickupRackNumber: 'Vault Tray #02',
     privacyEnvelope: true,
-    collectionOtp: '4829',
+    collectionOtp: '',
+    hasSensitiveOtp: true,
+    escrowStatus: 'held',
     createdAt: new Date(Date.now() - 18 * 60 * 1000).toISOString(),
     estimatedReadyTime: 'Ready for Collection',
-    upiTransactionId: 'UPI-77192038192',
+    upiTransactionId: 'ESCROW-77192038192',
     canCancel: false,
   },
 ];
@@ -131,45 +139,76 @@ export const ShopOwnerDashboard: React.FC<ShopOwnerDashboardProps> = ({
   onBackToStudent,
   shopName = 'Jumbo Xerox (RVCE Main Gate)',
   shopAddress = 'Main Gate, RVCE Main Rd, Mailasandra, Bengaluru',
+  shopId,
+  sessionToken,
   isDemoMode = false,
+  isPublicMode = false,
   canDeleteAccount = false,
   onRequestLogout,
   onRequestDeleteAccount,
 }) => {
+  // Public Demo Shop OS NEVER reads live backend orders — strictly shows default sample data.
+  const isIsolatedPublicDemo = isDemoMode && isPublicMode;
   const [orders, setOrders] = useState<Order[]>(() => (isDemoMode ? DEMO_SHOP_ORDERS : []));
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!isIsolatedPublicDemo);
   const [isSyncing, setIsSyncing] = useState(false);
   const [queueFilter, setQueueFilter] = useState<QueueFilter>('all');
   const [isShopOpen, setIsShopOpen] = useState(true);
   const [settlement, setSettlement] = useState<any>({
-    totalConsolidated: 4680.0,
-    orderCount: 42,
+    totalConsolidated: isDemoMode ? 4280.0 : 0,
+    orderCount: isDemoMode ? 38 : 0,
     nextPayoutCountdown: '14h 22m',
-    payoutBank: 'State Bank of India (Campus Branch)',
-    payoutAccountLast4: '8812',
+    payoutBank: isDemoMode ? 'State Bank of India (Campus Branch)' : 'Linked UPI Escrow Account',
+    payoutAccountLast4: isDemoMode ? '8812' : 'UPI',
   });
 
-  // OTP Verification modal state
+  // Sensitive-doc OTP Verification modal state
   const [verifyingOrder, setVerifyingOrder] = useState<Order | null>(null);
   const [enteredOtp, setEnteredOtp] = useState('');
   const [otpError, setOtpError] = useState<string | null>(null);
   const [otpSuccess, setOtpSuccess] = useState<string | null>(null);
+
+  // Cash / Offline UPI Clear Escrow modal state (pickup only, requires student's private OTP)
+  const [clearingCashOrder, setClearingCashOrder] = useState<Order | null>(null);
+  const [cashOtpInput, setCashOtpInput] = useState('');
+  const [cashOtpError, setCashOtpError] = useState<string | null>(null);
+  const [cashOtpSuccess, setCashOtpSuccess] = useState<string | null>(null);
+  const [isClearingCash, setIsClearingCash] = useState(false);
 
   // Shop Hardware toggles
   const [hasA3Online, setHasA3Online] = useState(true);
   const [hasColorOnline, setHasColorOnline] = useState(true);
   const [trafficMode, setTrafficMode] = useState<'low' | 'moderate' | 'high'>('low');
 
+  const authHeaders = useMemo<Record<string, string>>(() => {
+    const h: Record<string, string> = {};
+    if (sessionToken) h.Authorization = `Bearer ${sessionToken}`;
+    return h;
+  }, [sessionToken]);
+
   const fetchOrders = async (manual = false) => {
+    if (isIsolatedPublicDemo) {
+      if (manual) {
+        setIsSyncing(true);
+        setTimeout(() => setIsSyncing(false), 260);
+      }
+      setOrders(DEMO_SHOP_ORDERS);
+      setLoading(false);
+      return;
+    }
+
     if (manual) setIsSyncing(true);
     try {
-      const res = await fetch('/api/orders');
+      const url = isDemoMode
+        ? '/api/orders?scope=demo'
+        : `/api/orders?scope=shop&shopId=${encodeURIComponent(shopId || '')}`;
+      const res = await fetch(url, { headers: authHeaders });
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data) && data.length > 0) {
           setOrders(data);
         } else if (isDemoMode) {
-          setOrders((prev) => (prev.length > 0 ? prev : DEMO_SHOP_ORDERS));
+          setOrders(DEMO_SHOP_ORDERS);
         } else {
           setOrders([]);
         }
@@ -186,8 +225,12 @@ export const ShopOwnerDashboard: React.FC<ShopOwnerDashboardProps> = ({
   };
 
   const fetchSettlement = async () => {
+    if (isIsolatedPublicDemo) return;
     try {
-      const res = await fetch('/api/settlement-summary');
+      const url = isDemoMode
+        ? '/api/settlement-summary?scope=demo'
+        : `/api/settlement-summary?scope=shop&shopId=${encodeURIComponent(shopId || '')}`;
+      const res = await fetch(url, { headers: authHeaders });
       if (res.ok) {
         const data = await res.json();
         setSettlement(data);
@@ -200,41 +243,48 @@ export const ShopOwnerDashboard: React.FC<ShopOwnerDashboardProps> = ({
   useEffect(() => {
     fetchOrders();
     fetchSettlement();
+    if (isIsolatedPublicDemo) return;
     const interval = setInterval(() => {
       fetchOrders();
     }, 6000);
     return () => clearInterval(interval);
-  }, []);
+  }, [isIsolatedPublicDemo, isDemoMode, shopId, sessionToken]);
 
-  // Update order status
+  // Update order status (normal pickup orders mark delivered with NO OTP!)
   const updateStatus = async (orderId: string, newStatus: OrderStatus) => {
+    const completedAt = newStatus === 'delivered' ? new Date().toISOString() : undefined;
+    setOrders((prev) =>
+      prev.map((o) =>
+        o.id === orderId ? { ...o, status: newStatus, ...(completedAt ? { completedAt } : {}) } : o
+      )
+    );
+    if (isIsolatedPublicDemo) return;
     try {
       await fetch(`/api/orders/${orderId}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify({ status: newStatus }),
       });
-      setOrders((prev) =>
-        prev.map((o) => (o.id === orderId ? { ...o, status: newStatus } : o))
-      );
     } catch (e) {
       console.error(e);
-      setOrders((prev) =>
-        prev.map((o) => (o.id === orderId ? { ...o, status: newStatus } : o))
-      );
     }
   };
 
-  // Handle OTP verification for sensitive privacy envelopes
+  // Strict server-side OTP verification for sensitive privacy envelopes (no client-side secret comparison)
   const handleVerifyOtp = async () => {
     if (!verifyingOrder) return;
     setOtpError(null);
     setOtpSuccess(null);
 
+    if (isIsolatedPublicDemo) {
+      setOtpError('Public demo orders do not expose real OTP codes. Place a live test order in Dev mode to test OTP release.');
+      return;
+    }
+
     try {
       const res = await fetch(`/api/orders/${verifyingOrder.id}/verify-otp`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify({ enteredOtp }),
       });
 
@@ -248,24 +298,63 @@ export const ShopOwnerDashboard: React.FC<ShopOwnerDashboardProps> = ({
           setVerifyingOrder(null);
           setEnteredOtp('');
           setOtpSuccess(null);
-        }, 1400);
+        }, 1200);
       } else {
         setOtpError(data.error || 'Invalid OTP code.');
       }
     } catch {
-      if (enteredOtp.trim() === verifyingOrder.collectionOtp) {
-        setOtpSuccess('OTP matched. Envelope released.');
+      setOtpError('Could not verify OTP with server right now. Please retry.');
+    }
+  };
+
+  // Strict server-side OTP verification for Cash / Offline UPI Escrow clearance (pickup only)
+  const handleConfirmClearEscrowCash = async () => {
+    if (!clearingCashOrder) return;
+    setCashOtpError(null);
+    setCashOtpSuccess(null);
+
+    if (isIsolatedPublicDemo) {
+      setCashOtpError('Cash escrow OTP verification is disabled in public sample preview.');
+      return;
+    }
+    if (cashOtpInput.trim().length !== 4) {
+      setCashOtpError('Enter the 4-digit OTP shown on the student’s PaperPal app.');
+      return;
+    }
+
+    setIsClearingCash(true);
+    try {
+      const res = await fetch(`/api/orders/${clearingCashOrder.id}/clear-escrow-cash`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify({ enteredOtp: cashOtpInput.trim() }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setCashOtpSuccess(data.message || 'Escrow cleared and returned to student.');
         setOrders((prev) =>
-          prev.map((o) => (o.id === verifyingOrder.id ? { ...o, status: 'ready' } : o))
+          prev.map((o) =>
+            o.id === clearingCashOrder.id
+              ? {
+                  ...o,
+                  escrowStatus: 'cleared_cash',
+                  status: o.status === 'ready' ? 'delivered' : o.status,
+                }
+              : o
+          )
         );
         setTimeout(() => {
-          setVerifyingOrder(null);
-          setEnteredOtp('');
-          setOtpSuccess(null);
-        }, 1400);
+          setClearingCashOrder(null);
+          setCashOtpInput('');
+          setCashOtpSuccess(null);
+        }, 1300);
       } else {
-        setOtpError('Incorrect 4-digit OTP. Please check with student.');
+        setCashOtpError(data.error || 'Incorrect 4-digit OTP.');
       }
+    } catch {
+      setCashOtpError('Could not verify cash clearance OTP right now. Please retry.');
+    } finally {
+      setIsClearingCash(false);
     }
   };
 
@@ -678,6 +767,20 @@ export const ShopOwnerDashboard: React.FC<ShopOwnerDashboardProps> = ({
                         <span className="font-bold text-slate-900 dark:text-white">
                           ₹{order.totalAmount?.toFixed(2)}
                         </span>
+                        <span>·</span>
+                        <span
+                          className={`font-semibold ${
+                            order.status === 'cancelled'
+                              ? 'text-rose-600 dark:text-rose-400'
+                              : order.escrowStatus === 'cleared_cash' || order.escrowStatus === 'cleared_app'
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : 'text-sky-700 dark:text-sky-400'
+                          }`}
+                        >
+                          {order.status === 'cancelled'
+                            ? 'Escrow Returned'
+                            : getEscrowStatusLabel(order.escrowStatus)}
+                        </span>
                       </div>
                     </div>
 
@@ -722,16 +825,34 @@ export const ShopOwnerDashboard: React.FC<ShopOwnerDashboardProps> = ({
                         </button>
                       )}
 
-                      {isSensitive && order.status !== 'delivered' && (
+                      {isSensitive && order.status !== 'delivered' && order.status !== 'cancelled' && (
                         <button
                           type="button"
                           onClick={() => setVerifyingOrder(order)}
                           className="px-3.5 py-2 rounded-md bg-white dark:bg-[#0e1820] border border-slate-300 dark:border-slate-700 text-xs font-bold hover:border-teal-500 flex items-center gap-1.5 text-slate-800 dark:text-slate-200 transition-colors cursor-pointer"
                         >
                           <KeyRound className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
-                          <span>Verify OTP</span>
+                          <span>Verify Sensitive OTP</span>
                         </button>
                       )}
+
+                      {order.deliveryMethod === 'pickup' &&
+                        order.status !== 'cancelled' &&
+                        (!order.escrowStatus || order.escrowStatus === 'held') && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setClearingCashOrder(order);
+                              setCashOtpInput('');
+                              setCashOtpError(null);
+                              setCashOtpSuccess(null);
+                            }}
+                            className="px-3.5 py-2 rounded-md bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-700 text-xs font-bold text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/50 flex items-center gap-1.5 transition-colors cursor-pointer"
+                          >
+                            <IndianRupee className="w-3.5 h-3.5" />
+                            <span>Clear Escrow (Cash/UPI)</span>
+                          </button>
+                        )}
                     </div>
                   </motion.div>
                 );
@@ -986,6 +1107,119 @@ export const ShopOwnerDashboard: React.FC<ShopOwnerDashboardProps> = ({
                   className="flex-1 py-2.5 rounded-md bg-teal-600 dark:bg-teal-400 hover:bg-teal-700 dark:hover:bg-teal-300 text-white dark:text-slate-950 font-bold text-xs transition-colors cursor-pointer"
                 >
                   Confirm &amp; Release
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Cash / Offline UPI Clear Escrow Confirmation + OTP Modal */}
+      <AnimatePresence>
+        {clearingCashOrder && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-xs"
+            onClick={() => {
+              setClearingCashOrder(null);
+              setCashOtpInput('');
+              setCashOtpError(null);
+            }}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.94, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 8 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+              onClick={(e) => e.stopPropagation()}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Clear escrow for cash or offline UPI payment"
+              className="relative w-full max-w-sm bg-white dark:bg-[#0e1820] rounded-xl border border-slate-200 dark:border-slate-700 p-6 shadow-2xl text-center space-y-4"
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setClearingCashOrder(null);
+                  setCashOtpInput('');
+                  setCashOtpError(null);
+                }}
+                className="absolute top-4 right-4 w-8 h-8 rounded-md flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+
+              <div className="w-12 h-12 rounded-lg bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-700 flex items-center justify-center mx-auto">
+                <IndianRupee className="w-5 h-5" />
+              </div>
+
+              <div className="space-y-1.5">
+                <h3 className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
+                  Clear Escrow (Cash / Offline UPI)
+                </h3>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed text-left bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 rounded-md p-3">
+                  Only confirm after <strong>{clearingCashOrder.userName}</strong> has paid{' '}
+                  <strong className="tabular-nums">{formatRupees(clearingCashOrder.totalAmount)}</strong>{' '}
+                  in cash or offline UPI directly at your counter. This clears the platform escrow hold and returns the held money back to the student.
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="cash-escrow-otp-input"
+                  className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400"
+                >
+                  Enter Student&apos;s Private 4-Digit Cash OTP
+                </label>
+                <input
+                  id="cash-escrow-otp-input"
+                  type="text"
+                  maxLength={4}
+                  value={cashOtpInput}
+                  onChange={(e) => {
+                    setCashOtpInput(e.target.value.replace(/[^0-9]/g, '').slice(0, 4));
+                    setCashOtpError(null);
+                  }}
+                  placeholder="• • • •"
+                  className="w-44 mx-auto text-center text-2xl font-extrabold tracking-[0.35em] py-2.5 rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#081218] text-slate-900 dark:text-white tabular-nums focus:outline-hidden focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500"
+                />
+              </div>
+
+              {cashOtpError && (
+                <div className="text-xs font-medium text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 p-2.5 rounded-md border border-rose-200 dark:border-rose-800/60">
+                  {cashOtpError}
+                </div>
+              )}
+
+              {cashOtpSuccess && (
+                <div className="text-xs font-medium text-emerald-800 dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/40 p-2.5 rounded-md border border-emerald-200 dark:border-emerald-800/60">
+                  {cashOtpSuccess}
+                </div>
+              )}
+
+              <div className="flex items-center gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setClearingCashOrder(null);
+                    setCashOtpInput('');
+                    setCashOtpError(null);
+                  }}
+                  className="flex-1 py-2.5 rounded-md border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isClearingCash}
+                  onClick={handleConfirmClearEscrowCash}
+                  className="flex-1 py-2.5 rounded-md bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {isClearingCash ? 'Verifying…' : 'Confirm & Clear Escrow'}
                 </button>
               </div>
             </motion.div>

@@ -38,10 +38,12 @@ import {
   getPosterFinishingOption,
   getAdditionalFeeLabel,
 } from '../utils/printOptions';
+import { computeShopDistance, type UserLocationState } from '../utils/distance';
 
 interface ShopDetailsViewProps {
   shop: Shop;
   preferences: PrintPreferences;
+  userLocation?: UserLocationState | null;
   onChangePreferences?: (prefs: PrintPreferences) => void;
   onProceedToUpload: () => void;
   onBack: () => void;
@@ -63,10 +65,12 @@ const BINDING_LABELS: Record<PrintPreferences['binding'], string> = {
 export const ShopDetailsView: React.FC<ShopDetailsViewProps> = ({
   shop,
   preferences,
+  userLocation,
   onProceedToUpload,
   onBack,
 }) => {
   const [copiedField, setCopiedField] = useState<'phone' | 'address' | null>(null);
+  const computedDistance = computeShopDistance(userLocation?.coords, shop.coords);
 
   const unitEstimate = calculatePrintEstimate(shop, {
     ...preferences,
@@ -230,19 +234,32 @@ export const ShopDetailsView: React.FC<ShopDetailsViewProps> = ({
                 <div className="p-4 rounded-md bg-slate-50/90 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 space-y-2.5">
                   <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     <Footprints className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
-                    <span>Walking Distance</span>
+                    <span>Distance from You</span>
                   </div>
-                  <div className="flex items-baseline gap-2 tabular-nums">
-                    <span className="text-2xl font-extrabold text-slate-900 dark:text-white">
-                      {shop.distance}
-                    </span>
-                    <span className="text-sm font-medium text-slate-500 dark:text-slate-400">
-                      · {shop.walkTime}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {shop.rackCount} zero-wait numbered pickup racks available
-                  </p>
+                  {computedDistance ? (
+                    <>
+                      <div className="flex items-baseline gap-2 tabular-nums">
+                        <span className="text-2xl font-extrabold text-slate-900 dark:text-white">
+                          {computedDistance.distanceLabel}
+                        </span>
+                        <span className="text-sm font-medium text-slate-500 dark:text-slate-400">
+                          · {computedDistance.travelTimeLabel}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        From {userLocation?.label} · {shop.rackCount} zero-wait pickup racks
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <div className="text-lg font-extrabold text-slate-700 dark:text-slate-200">
+                        Location needed
+                      </div>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Set your live GPS or manual landmark on the shop list to measure real distance
+                      </p>
+                    </>
+                  )}
                 </div>
               </div>
 

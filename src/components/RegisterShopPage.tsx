@@ -269,8 +269,8 @@ export const RegisterShopPage: React.FC<RegisterShopPageProps> = ({
       setPhaseError('Enter either a valid shop email address or a 10-digit phone number.');
       return;
     }
-    if (!upiId.trim() || !upiId.includes('@')) {
-      setPhaseError('Enter a valid settlement UPI VPA (e.g. yourshop@okhdfcbank).');
+    if (!/^[\w.\-]{2,}@[a-zA-Z]{2,}$/.test(upiId.trim())) {
+      setPhaseError('Enter a valid settlement UPI ID (e.g. yourshop@okhdfcbank). It is compulsory to guarantee PaperPal Escrow payouts.');
       return;
     }
     if (!emailVerified && !phoneVerified) {
@@ -634,18 +634,9 @@ export const RegisterShopPage: React.FC<RegisterShopPageProps> = ({
                   onClick={onExploreDemoShop}
                   className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/25 text-white text-xs font-bold transition-colors cursor-pointer"
                 >
-                  <span>Preview Live Demo Shop OS</span>
+                  <span>{showDevDemoOwner ? 'Demo Shop OS (Dev Only)' : 'Preview Live Demo Shop OS'}</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
-                {showDevDemoOwner && onDemoShopkeeperSignIn && (
-                  <button
-                    type="button"
-                    onClick={onDemoShopkeeperSignIn}
-                    className="inline-flex items-center gap-2 px-3.5 py-2 rounded-md bg-teal-400/25 hover:bg-teal-400/35 backdrop-blur-md border border-teal-300/45 text-teal-100 text-xs font-bold transition-colors cursor-pointer"
-                  >
-                    <span>Demo Shopkeeper (Dev Only)</span>
-                  </button>
-                )}
               </div>
 
               <button
@@ -909,13 +900,19 @@ export const RegisterShopPage: React.FC<RegisterShopPageProps> = ({
 
                       {authMode === 'register' && (
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5">
-                            Settlement UPI VPA
-                          </label>
+                          <div className="flex items-center justify-between mb-1.5 gap-2">
+                            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider">
+                              Settlement UPI VPA *
+                            </label>
+                            <span className="text-[10px] font-bold text-rose-600 dark:text-rose-400">
+                              Compulsory
+                            </span>
+                          </div>
                           <div className="relative">
                             <Wallet className="w-4 h-4 text-sky-600 dark:text-sky-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                             <input
                               type="text"
+                              required
                               value={upiId}
                               onChange={(e) => {
                                 setUpiId(e.target.value);
@@ -925,6 +922,9 @@ export const RegisterShopPage: React.FC<RegisterShopPageProps> = ({
                               className="w-full text-sm font-medium bg-slate-50 dark:bg-[#091218] text-slate-900 dark:text-white pl-9 pr-3 py-2.5 rounded-md border border-slate-200 dark:border-slate-700 focus:outline-hidden focus:bg-white dark:focus:bg-[#0f1920] focus:border-cyan-500 transition-colors"
                             />
                           </div>
+                          <p className="text-[11px] text-amber-700 dark:text-amber-300 mt-1 leading-snug">
+                            Required for PaperPal Escrow payouts — without a valid UPI ID, payments cannot be guaranteed.
+                          </p>
                         </div>
                       )}
                     </div>

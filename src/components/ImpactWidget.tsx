@@ -6,6 +6,7 @@ import {
   ordersToTrendingRecords,
   type TrendingPreset,
 } from '../utils/trendingPresets';
+import { IS_PRODUCTION_MODE } from '../utils/envConfig';
 import origamiLabManual from '../assets/images/origami_lab_manual_1798284664716.jpg';
 import origamiLectureNotes from '../assets/images/origami_lecture_notes_1798284666761.jpg';
 import origamiVivaReport from '../assets/images/origami_viva_report_1798284668421.jpg';
@@ -31,14 +32,23 @@ export const ImpactWidget: React.FC<ImpactWidgetProps> = ({
   onApplyPresetAndFindShop,
   recentOrders = [],
 }) => {
+  const showCounts = !IS_PRODUCTION_MODE || recentOrders.filter((o) => o.status !== 'cancelled').length > 0;
   const trendingPresets = useMemo(
-    () => getTopTrendingPresets(ordersToTrendingRecords(recentOrders), Date.now(), 4),
+    () =>
+      getTopTrendingPresets(
+        ordersToTrendingRecords(recentOrders),
+        Date.now(),
+        4
+      ),
     [recentOrders]
   );
 
-  const totalWeeklyOrders = useMemo(
-    () => trendingPresets.reduce((sum, p) => sum + p.orderCount7d, 0),
-    [trendingPresets]
+  const liveWeeklyOrderCount = useMemo(
+    () =>
+      IS_PRODUCTION_MODE
+        ? ordersToTrendingRecords(recentOrders).length
+        : trendingPresets.reduce((sum, p) => sum + p.orderCount7d, 0),
+    [recentOrders, trendingPresets]
   );
 
   return (
@@ -50,17 +60,21 @@ export const ImpactWidget: React.FC<ImpactWidgetProps> = ({
           </div>
           <div className="min-w-0">
             <h2 className="text-2xl sm:text-[26px] font-extrabold tracking-[-0.025em] text-slate-900 dark:text-white leading-tight">
-              AI Recommendations
+              {IS_PRODUCTION_MODE ? 'Quick Print Presets' : 'AI Recommendations'}
             </h2>
             <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-              Top 4 ordered specs from the latest 7 days
+              {IS_PRODUCTION_MODE
+                ? 'One-tap setups for common campus print jobs'
+                : 'Top 4 ordered specs from the latest 7 days'}
             </p>
           </div>
         </div>
-        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-teal-700 dark:text-teal-400 shrink-0 tabular-nums">
-          <TrendingUp className="w-3.5 h-3.5" />
-          <span>{totalWeeklyOrders} / 7d</span>
-        </span>
+        {showCounts && (
+          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-teal-700 dark:text-teal-400 shrink-0 tabular-nums">
+            <TrendingUp className="w-3.5 h-3.5" />
+            <span>{liveWeeklyOrderCount} / 7d</span>
+          </span>
+        )}
       </div>
 
       <div className="space-y-3">
@@ -115,15 +129,17 @@ export const ImpactWidget: React.FC<ImpactWidgetProps> = ({
                     <h3 className="text-sm sm:text-[15px] font-bold text-slate-900 dark:text-white leading-snug group-hover:text-teal-700 dark:group-hover:text-teal-300 transition-colors">
                       {preset.title}
                     </h3>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-teal-700 dark:text-teal-400 whitespace-nowrap shrink-0 mt-0.5 tabular-nums">
-                      {preset.orderCount7d} orders · 7d
-                    </span>
+                    {!IS_PRODUCTION_MODE && (
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-teal-700 dark:text-teal-400 whitespace-nowrap shrink-0 mt-0.5 tabular-nums">
+                        {preset.orderCount7d} orders · 7d
+                      </span>
+                    )}
                   </div>
                   <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-snug">
                     {preset.description}
                   </p>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                    {preset.badge}
+                    {IS_PRODUCTION_MODE ? 'Tap to apply spec' : preset.badge}
                   </p>
                 </div>
 

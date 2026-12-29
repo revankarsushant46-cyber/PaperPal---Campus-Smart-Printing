@@ -1,13 +1,16 @@
 import React from 'react';
 import { Shop } from '../types';
+import { computeShopDistance, type UserLocationState } from '../utils/distance';
 import { X, Navigation, MapPin, Compass, ExternalLink, Phone, MessageSquare, Bike } from 'lucide-react';
 
 interface DirectionsModalProps {
   shop: Shop;
+  userLocation?: UserLocationState | null;
   onClose: () => void;
 }
 
-export const DirectionsModal: React.FC<DirectionsModalProps> = ({ shop, onClose }) => {
+export const DirectionsModal: React.FC<DirectionsModalProps> = ({ shop, userLocation, onClose }) => {
+  const computedDistance = computeShopDistance(userLocation?.coords, shop.coords);
   const query = encodeURIComponent(`${shop.name} ${shop.address}`);
   const googleMapsWalkingUrl = `https://www.google.com/maps/dir/?api=1&destination=${query}&travelmode=walking`;
   const googleMapsRidingUrl = `https://www.google.com/maps/dir/?api=1&destination=${query}&travelmode=bicycling`;
@@ -46,7 +49,11 @@ export const DirectionsModal: React.FC<DirectionsModalProps> = ({ shop, onClose 
           >
             <div className="flex items-center gap-2">
               <Navigation className="w-4 h-4 text-teal-600 dark:text-[#2dd4bf]" />
-              <span>Walk to Shop ({shop.walkTime})</span>
+              <span>
+                {computedDistance
+                  ? `Directions (${computedDistance.travelTimeLabel})`
+                  : 'Walk to Shop (Google Maps)'}
+              </span>
             </div>
             <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
           </a>
@@ -101,7 +108,11 @@ export const DirectionsModal: React.FC<DirectionsModalProps> = ({ shop, onClose 
             <div className="w-5 h-5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center text-[10px] font-bold shrink-0 mt-0.5 tabular-nums">
               1
             </div>
-            <p>Walk towards the campus central promenade ({shop.distance}).</p>
+            <p>
+              {computedDistance
+                ? `Head from ${userLocation?.label || 'your location'} toward ${shop.name} (${computedDistance.distanceLabel}).`
+                : `Open Google Maps above for live turn-by-turn walking directions to ${shop.name}.`}
+            </p>
           </div>
           <div className="flex items-start gap-2.5">
             <div className="w-5 h-5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center text-[10px] font-bold shrink-0 mt-0.5 tabular-nums">
