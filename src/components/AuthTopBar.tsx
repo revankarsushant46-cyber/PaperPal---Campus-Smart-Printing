@@ -36,15 +36,15 @@ export const AuthTopBar: React.FC<AuthTopBarProps> = ({
   }, [helpOpen]);
 
   return (
-    <header className="fixed top-0 inset-x-0 z-50 h-16 w-full bg-white/80 dark:bg-[#0b141a]/80 backdrop-blur-xl backdrop-saturate-150 border-b border-slate-200/80 dark:border-slate-800/80 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 shadow-[0_1px_12px_rgba(15,23,42,0.04)]">
+    <header className="fixed top-0 inset-x-0 z-50 h-16 w-full bg-white/85 dark:bg-[#0b141a]/85 backdrop-blur-lg backdrop-saturate-150 border-b border-slate-200/80 dark:border-slate-800/80 px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-4 shadow-[0_1px_12px_rgba(15,23,42,0.04)]">
       {/* Left: Single Back Button + PaperPal Logo & Wordmark */}
-      <div className="flex items-center gap-3 min-w-0">
+      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
         <button
           type="button"
           onClick={onBackToLanding}
           aria-label="Back to landing page"
           title="Back to landing page"
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer shrink-0"
+          className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-all active:scale-95 cursor-pointer shrink-0"
         >
           <ArrowLeft className="w-4 h-4" />
           <span className="hidden sm:inline">Back</span>
@@ -54,7 +54,7 @@ export const AuthTopBar: React.FC<AuthTopBarProps> = ({
           type="button"
           onClick={onBackToLanding}
           aria-label="PaperPal Home"
-          className="flex items-center gap-1.5 select-none cursor-pointer shrink-0 rounded-md px-0.5 transition-opacity hover:opacity-90"
+          className="flex items-center gap-1.5 select-none cursor-pointer shrink-0 rounded-md px-0.5 transition-opacity hover:opacity-90 active:opacity-75"
         >
           <span className="w-8 h-9 overflow-hidden flex items-start justify-center rounded-md dark:bg-white/95 dark:p-0.5 shrink-0">
             <img
@@ -64,7 +64,7 @@ export const AuthTopBar: React.FC<AuthTopBarProps> = ({
               className="w-12 h-12 max-w-none object-contain object-top -mt-0.5 mix-blend-multiply dark:mix-blend-normal"
             />
           </span>
-          <span className="flex items-baseline text-2xl font-extrabold tracking-tight whitespace-nowrap">
+          <span className="flex items-baseline text-xl sm:text-2xl font-extrabold tracking-tight whitespace-nowrap">
             <span className="text-slate-900 dark:text-white font-baloo">Paper</span>
             <span className="text-teal-600 dark:text-teal-400 font-baloo">Pal</span>
           </span>
@@ -98,9 +98,9 @@ export const AuthTopBar: React.FC<AuthTopBarProps> = ({
               initial={{ opacity: 0, y: -8, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -6, scale: 0.97 }}
-              transition={{ duration: 0.16, ease: 'easeOut' }}
+              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
               style={{ transformOrigin: 'top right' }}
-              className="absolute right-0 mt-2 w-64 rounded-lg bg-white dark:bg-[#0e171e] border border-slate-200 dark:border-slate-700 shadow-[0_20px_50px_-14px_rgba(15,23,42,0.28)] overflow-hidden z-[120]"
+              className="absolute right-0 mt-2 w-[min(16rem,calc(100vw-1.5rem))] rounded-lg bg-white dark:bg-[#0e171e] border border-slate-200 dark:border-slate-700 shadow-[0_20px_50px_-14px_rgba(15,23,42,0.28)] overflow-hidden z-[120]"
             >
               <div
                 aria-hidden="true"

@@ -316,7 +316,7 @@ export const StudentSignInPage: React.FC<StudentSignInPageProps> = ({
         };
 
   return (
-    <div className="min-h-screen w-full bg-white dark:bg-[#0d171f] text-slate-900 dark:text-slate-100">
+    <div className="min-h-dvh w-full bg-white dark:bg-[#0d171f] text-slate-900 dark:text-slate-100">
       <AuthTopBar
         onBackToLanding={onBackToLanding}
         onOpenSupport={onOpenSupport}
@@ -325,11 +325,11 @@ export const StudentSignInPage: React.FC<StudentSignInPageProps> = ({
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
-        transition={{ duration: 0.25, ease: 'easeOut' }}
-        className="w-full min-h-screen pt-16 grid grid-cols-1 lg:grid-cols-12"
+        transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+        className="w-full min-h-dvh pt-16 grid grid-cols-1 lg:grid-cols-12"
       >
         {/* LEFT PARTITION: Full-Bleed Origami Student Artwork */}
-        <div className="lg:col-span-5 xl:col-span-6 relative overflow-hidden bg-[#0a1d24] flex flex-col justify-between p-6 sm:p-10 lg:p-12 min-h-[280px] lg:min-h-[calc(100vh-4rem)]">
+        <div className="lg:col-span-5 xl:col-span-6 relative overflow-hidden bg-[#0a1d24] flex flex-col justify-between p-5 sm:p-10 lg:p-12 min-h-[190px] sm:min-h-[250px] lg:min-h-[calc(100dvh-4rem)]">
           <AnimatePresence mode="wait">
             <motion.img
               key={`student-art-${phase}-${authMode}`}
@@ -357,15 +357,15 @@ export const StudentSignInPage: React.FC<StudentSignInPageProps> = ({
           </div>
 
           {/* Center-bottom headline */}
-          <div className="relative z-10 space-y-6 mt-8">
+          <div className="relative z-10 space-y-4 sm:space-y-6 mt-5 sm:mt-8">
             <AnimatePresence mode="wait">
               <motion.div
                 key={`student-copy-${phase}-${authMode}`}
-                initial={{ opacity: 0, y: 10 }}
+                initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.28 }}
-                className="space-y-2.5 max-w-md"
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                className="space-y-1.5 sm:space-y-2.5 max-w-md"
               >
                 <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-cyan-200">
                   {phase === 1 ? (
@@ -375,10 +375,12 @@ export const StudentSignInPage: React.FC<StudentSignInPageProps> = ({
                   )}
                   <span>{activeArt.eyebrow}</span>
                 </div>
-                <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight leading-[1.08] text-white">
+                <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight leading-[1.1] text-white">
                   {activeArt.title}
                 </h1>
-                <p className="text-sm text-slate-100/90 leading-relaxed">{activeArt.description}</p>
+                <p className="text-xs sm:text-sm text-slate-100/90 leading-relaxed line-clamp-2 sm:line-clamp-none">
+                  {activeArt.description}
+                </p>
               </motion.div>
             </AnimatePresence>
 
@@ -491,7 +493,7 @@ export const StudentSignInPage: React.FC<StudentSignInPageProps> = ({
                     );
                   })}
                 </div>
-                <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+                <span className="hidden sm:inline text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
                   Student Portal
                 </span>
               </div>

@@ -350,14 +350,14 @@ export const ShopOwnerDashboard: React.FC<ShopOwnerDashboardProps> = ({
           className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#06151e]/92 via-[#08222d]/68 to-[#06151e]/42"
         />
 
-        <div className="relative z-10 p-5 sm:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          <div className="flex items-start sm:items-center gap-4">
-            <div className="w-12 h-12 rounded-md bg-teal-400/15 border border-teal-300/35 text-teal-300 flex items-center justify-center shrink-0 backdrop-blur-md shadow-[0_0_24px_rgba(45,212,191,0.22)]">
-              <Store className="w-6 h-6" />
+        <div className="relative z-10 p-4 sm:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-5">
+          <div className="flex items-start sm:items-center gap-3.5 sm:gap-4 min-w-0">
+            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-md bg-teal-400/15 border border-teal-300/35 text-teal-300 flex items-center justify-center shrink-0 backdrop-blur-md shadow-[0_0_24px_rgba(45,212,191,0.22)]">
+              <Store className="w-5 h-5 sm:w-6 sm:h-6" />
             </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-lg sm:text-2xl font-extrabold tracking-tight text-white">
                   {shopName}
                 </h1>
                 <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-teal-200 px-2 py-0.5 rounded-md bg-teal-400/15 border border-teal-300/25">
@@ -370,14 +370,14 @@ export const ShopOwnerDashboard: React.FC<ShopOwnerDashboardProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
             {/* Live Open / Paused Toggle Switch */}
             <button
               type="button"
               role="switch"
               aria-checked={isShopOpen}
               onClick={() => setIsShopOpen((v) => !v)}
-              className="flex items-center gap-2.5 px-3 py-2 rounded-md bg-white/10 hover:bg-white/15 backdrop-blur-md border border-white/15 text-xs font-semibold text-white transition-colors cursor-pointer"
+              className="flex items-center gap-2.5 px-3 py-2 rounded-md bg-white/10 hover:bg-white/15 backdrop-blur-md border border-white/15 text-xs font-semibold text-white transition-all active:scale-95 cursor-pointer"
             >
               <span
                 className={`relative inline-flex h-[18px] w-8 items-center rounded-full transition-colors ${
@@ -396,7 +396,7 @@ export const ShopOwnerDashboard: React.FC<ShopOwnerDashboardProps> = ({
             <button
               type="button"
               onClick={() => fetchOrders(true)}
-              className="px-3.5 py-2 rounded-md bg-white/10 hover:bg-white/15 backdrop-blur-md border border-white/15 text-xs font-semibold text-white transition-colors flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-2 rounded-md bg-white/10 hover:bg-white/15 backdrop-blur-md border border-white/15 text-xs font-semibold text-white transition-all active:scale-95 flex items-center gap-1.5 cursor-pointer"
               title="Refresh order queue"
             >
               <RefreshCw className={`w-3.5 h-3.5 text-sky-300 ${isSyncing ? 'animate-spin' : ''}`} />
@@ -406,7 +406,7 @@ export const ShopOwnerDashboard: React.FC<ShopOwnerDashboardProps> = ({
             <button
               type="button"
               onClick={onBackToStudent}
-              className="px-4 py-2 rounded-md bg-teal-400 hover:bg-teal-300 text-slate-950 text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer"
+              className="px-4 py-2 rounded-md bg-teal-400 hover:bg-teal-300 text-slate-950 text-xs font-bold transition-all active:scale-95 flex items-center gap-1.5 cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Student View</span>
@@ -416,7 +416,7 @@ export const ShopOwnerDashboard: React.FC<ShopOwnerDashboardProps> = ({
               <button
                 type="button"
                 onClick={onRequestLogout}
-                className="px-3.5 py-2 rounded-md bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/20 text-xs font-semibold text-white transition-colors flex items-center gap-1.5 cursor-pointer"
+                className="px-3.5 py-2 rounded-md bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/20 text-xs font-semibold text-white transition-all active:scale-95 flex items-center gap-1.5 cursor-pointer"
                 title="Log out of Shop OS"
               >
                 <LogOut className="w-3.5 h-3.5 text-cyan-200" />
@@ -428,7 +428,7 @@ export const ShopOwnerDashboard: React.FC<ShopOwnerDashboardProps> = ({
               <button
                 type="button"
                 onClick={onRequestDeleteAccount}
-                className="px-3 py-2 rounded-md bg-rose-500/20 hover:bg-rose-500/35 backdrop-blur-md border border-rose-300/35 text-xs font-semibold text-rose-100 transition-colors flex items-center gap-1.5 cursor-pointer"
+                className="px-3 py-2 rounded-md bg-rose-500/20 hover:bg-rose-500/35 backdrop-blur-md border border-rose-300/35 text-xs font-semibold text-rose-100 transition-all active:scale-95 flex items-center gap-1.5 cursor-pointer"
                 title={canDeleteAccount ? 'Delete shop owner account permanently' : 'Demo shops cannot be permanently deleted'}
               >
                 <Trash2 className="w-3.5 h-3.5" />

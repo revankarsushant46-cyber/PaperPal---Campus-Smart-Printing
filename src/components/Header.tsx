@@ -110,9 +110,9 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   return (
-    <header className="fixed top-0 inset-x-0 z-50 w-full bg-white/70 dark:bg-[#0d151b]/70 backdrop-blur-xl backdrop-saturate-150 border-b border-slate-200/80 dark:border-slate-800/80 px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4 sm:gap-8 shadow-[0_1px_12px_rgba(15,23,42,0.04)]">
+    <header className="fixed top-0 inset-x-0 z-50 w-full bg-white/80 dark:bg-[#0d151b]/80 backdrop-blur-lg backdrop-saturate-150 border-b border-slate-200/80 dark:border-slate-800/80 px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-6 shadow-[0_1px_12px_rgba(15,23,42,0.04)]">
       {/* Left: Back or Menu + Wordmark + Search */}
-      <div className="flex items-center gap-3 sm:gap-4 flex-1 min-w-0">
+      <div className="flex items-center gap-2 sm:gap-4 flex-1 min-w-0">
         {canGoBack ? (
           <button
             type="button"
@@ -146,9 +146,9 @@ export const Header: React.FC<HeaderProps> = ({
                   initial={{ opacity: 0, y: -10, scale: 0.96 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: -8, scale: 0.97 }}
-                  transition={{ type: 'spring', stiffness: 420, damping: 28, mass: 0.7 }}
+                  transition={{ type: 'spring', stiffness: 460, damping: 32, mass: 0.65 }}
                   style={{ transformOrigin: 'top left' }}
-                  className="absolute left-0 mt-2.5 w-76 overflow-hidden bg-white dark:bg-[#0e171e] rounded-lg border border-slate-200 dark:border-slate-700 shadow-[0_22px_55px_-14px_rgba(15,23,42,0.28)] dark:shadow-[0_26px_64px_-14px_rgba(0,0,0,0.75)] z-[100]"
+                  className="absolute left-0 mt-2.5 w-[min(18.5rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-5rem)] overflow-y-auto momentum-scroll bg-white dark:bg-[#0e171e] rounded-lg border border-slate-200 dark:border-slate-700 shadow-[0_22px_55px_-14px_rgba(15,23,42,0.28)] dark:shadow-[0_26px_64px_-14px_rgba(0,0,0,0.75)] z-[100]"
                 >
                   {/* Subtle top accent hairline */}
                   <div
@@ -563,7 +563,7 @@ export const Header: React.FC<HeaderProps> = ({
               className="w-12 h-12 max-w-none object-contain object-top -mt-0.5 mix-blend-multiply dark:mix-blend-normal"
             />
           </span>
-          <span className="flex items-baseline text-2xl font-extrabold tracking-tight whitespace-nowrap">
+          <span className="flex items-baseline text-xl sm:text-2xl font-extrabold tracking-tight whitespace-nowrap">
             <span className="text-slate-900 dark:text-white font-baloo">Paper</span>
             <span className="text-teal-600 dark:text-teal-400 font-baloo">Pal</span>
           </span>
@@ -587,13 +587,13 @@ export const Header: React.FC<HeaderProps> = ({
         )}
       </div>
 
-      {/* Right: Theme Toggle, Role Switcher, Profile */}
-      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+      {/* Right: Theme Toggle (sm+), Role Switcher, Profile */}
+      <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
         <button
           type="button"
           onClick={(e) => onToggleTheme?.(e)}
           aria-label={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-          className="relative overflow-hidden w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 transition-colors cursor-pointer shrink-0"
+          className="hidden sm:flex relative overflow-hidden w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 items-center justify-center text-slate-600 dark:text-slate-300 transition-colors cursor-pointer shrink-0 active:scale-95"
           title={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
         >
           <AnimatePresence mode="wait" initial={false}>
@@ -628,7 +628,9 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             type="button"
             onClick={() => onRoleChange('student')}
-            className={`relative z-10 flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            aria-label="Student Portal"
+            aria-pressed={currentRole === 'student'}
+            className={`relative z-10 flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0 active:scale-95 ${
               currentRole === 'student'
                 ? 'text-white dark:text-slate-950'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
@@ -637,7 +639,7 @@ export const Header: React.FC<HeaderProps> = ({
             {currentRole === 'student' && (
               <motion.span
                 layoutId="role-switcher-capsule"
-                transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                transition={{ type: 'spring', stiffness: 460, damping: 34 }}
                 className="absolute inset-0 -z-10 rounded-full bg-teal-600 dark:bg-teal-400 shadow-[0_3px_10px_-2px_rgba(13,148,136,0.55)]"
               />
             )}
@@ -647,7 +649,9 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             type="button"
             onClick={() => onRoleChange('shop_owner')}
-            className={`relative z-10 flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            aria-label="Shop OS"
+            aria-pressed={currentRole === 'shop_owner'}
+            className={`relative z-10 flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0 active:scale-95 ${
               currentRole === 'shop_owner'
                 ? 'text-white dark:text-slate-950'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
@@ -656,7 +660,7 @@ export const Header: React.FC<HeaderProps> = ({
             {currentRole === 'shop_owner' && (
               <motion.span
                 layoutId="role-switcher-capsule"
-                transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                transition={{ type: 'spring', stiffness: 460, damping: 34 }}
                 className="absolute inset-0 -z-10 rounded-full bg-teal-600 dark:bg-teal-400 shadow-[0_3px_10px_-2px_rgba(13,148,136,0.55)]"
               />
             )}

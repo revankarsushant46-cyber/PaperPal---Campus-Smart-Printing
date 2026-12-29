@@ -19,7 +19,9 @@
     margin: 0;
     padding: 0;
     scroll-behavior: smooth;
+    overscroll-behavior-y: none;
     -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
   }
 
   body {
@@ -28,6 +30,33 @@
     background-color: #f4f7f8;
     transition: background-color 0.2s ease, color 0.2s ease;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  button,
+  a,
+  [role='button'],
+  input,
+  select,
+  textarea {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Prevent iOS Safari auto-zoom when tapping form fields on phones */
+  @media (max-width: 639px) {
+    input[type='text'],
+    input[type='email'],
+    input[type='tel'],
+    input[type='number'],
+    input[type='search'],
+    input[type='password'],
+    input:not([type]),
+    select,
+    textarea {
+      font-size: 16px;
+    }
   }
 
   .dark body,
@@ -51,6 +80,12 @@
   input[type='number'] {
     -moz-appearance: textfield;
     appearance: textfield;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html, body {
+      scroll-behavior: auto;
+    }
   }
 }
 
@@ -98,25 +133,48 @@
   background-size: 100% 34px;
 }
 
-/* Refined tactile primary button shadow (replaces heavy comic border shadow) */
+/* Refined tactile primary button shadow & instant GPU press feedback */
 .btn-press {
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08), 0 4px 12px -2px rgba(13, 148, 136, 0.24);
-  transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.16s ease;
+  will-change: transform;
 }
 .btn-press:hover {
   box-shadow: 0 2px 4px rgba(15, 23, 42, 0.1), 0 6px 16px -2px rgba(13, 148, 136, 0.32);
 }
 .btn-press:active {
-  transform: translateY(1px);
+  transform: scale(0.975) translateY(0.5px);
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
 }
 
 .btn-press-sm {
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
-  transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
 }
 .btn-press-sm:active {
-  transform: translateY(1px);
+  transform: scale(0.97) translateY(0.5px);
+}
+
+/* Native-feeling mobile momentum scrolling & safe-area utilities */
+.momentum-scroll {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 /* Subtle accent underline utility */

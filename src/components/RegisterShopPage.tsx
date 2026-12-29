@@ -378,6 +378,7 @@ export const RegisterShopPage: React.FC<RegisterShopPageProps> = ({
       rackCount: 12,
       specialistFor,
       specialties,
+      upiId: upiId.trim() || undefined,
     };
   };
 
@@ -520,7 +521,7 @@ export const RegisterShopPage: React.FC<RegisterShopPageProps> = ({
   };
 
   return (
-    <div className="min-h-screen w-full bg-white dark:bg-[#0d171f] text-slate-900 dark:text-slate-100">
+    <div className="min-h-dvh w-full bg-white dark:bg-[#0d171f] text-slate-900 dark:text-slate-100">
       <AuthTopBar
         onBackToLanding={onBackToLanding || onBackToStudent}
         onOpenSupport={onOpenSupport}
@@ -529,11 +530,11 @@ export const RegisterShopPage: React.FC<RegisterShopPageProps> = ({
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
-        transition={{ duration: 0.25, ease: 'easeOut' }}
-        className="w-full min-h-screen pt-16 grid grid-cols-1 lg:grid-cols-12"
+        transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+        className="w-full min-h-dvh pt-16 grid grid-cols-1 lg:grid-cols-12"
       >
         {/* LEFT PARTITION: Cross-fading Origami Artwork per Onboarding Phase */}
-        <div className="lg:col-span-5 xl:col-span-6 relative overflow-hidden bg-[#ebe7da] dark:bg-[#0a1d24] flex flex-col justify-between p-6 sm:p-10 lg:p-12 min-h-[300px] lg:min-h-[calc(100vh-4rem)]">
+        <div className="lg:col-span-5 xl:col-span-6 relative overflow-hidden bg-[#ebe7da] dark:bg-[#0a1d24] flex flex-col justify-between p-5 sm:p-10 lg:p-12 min-h-[205px] sm:min-h-[260px] lg:min-h-[calc(100dvh-4rem)]">
           <AnimatePresence mode="wait">
             <motion.img
               key={`art-${phase}`}
@@ -542,7 +543,7 @@ export const RegisterShopPage: React.FC<RegisterShopPageProps> = ({
               initial={{ opacity: 0, scale: 1.04 }}
               animate={{ opacity: 0.95, scale: 1 }}
               exit={{ opacity: 0, scale: 0.98 }}
-              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
               className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center dark:opacity-78"
             />
           </AnimatePresence>
@@ -550,19 +551,19 @@ export const RegisterShopPage: React.FC<RegisterShopPageProps> = ({
           {/* Atmospheric scrim so headline & highlights stay razor-sharp */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#071f25]/82 via-[#0b2b32]/34 to-[#06181e]/92"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#061c22]/88 via-[#08242b]/58 to-[#05141a]/95 lg:via-[#0b2b32]/38 lg:to-[#06181e]/92"
           />
 
           {/* Top phase copy */}
-          <div className="relative z-10 space-y-3 max-w-md">
+          <div className="relative z-10 space-y-2 sm:space-y-3 max-w-md">
             <AnimatePresence mode="wait">
               <motion.div
                 key={`copy-${phase}`}
-                initial={{ opacity: 0, y: 10 }}
+                initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.3, ease: 'easeOut' }}
-                className="space-y-3"
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                className="space-y-1.5 sm:space-y-3"
               >
                 <div className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.16em] text-teal-200">
                   {phase === 1 && <Store className="w-3.5 h-3.5" />}
@@ -570,10 +571,10 @@ export const RegisterShopPage: React.FC<RegisterShopPageProps> = ({
                   {phase === 3 && <Calendar className="w-3.5 h-3.5" />}
                   <span>{activeArt.eyebrow}</span>
                 </div>
-                <h1 className="text-3xl sm:text-4xl font-extrabold tracking-[-0.03em] leading-[1.08] text-white drop-shadow-[0_2px_14px_rgba(0,0,0,0.35)]">
+                <h1 className="text-2xl sm:text-4xl font-extrabold tracking-[-0.03em] leading-[1.1] text-white drop-shadow-[0_2px_14px_rgba(0,0,0,0.35)]">
                   {activeArt.title}
                 </h1>
-                <p className="text-sm text-slate-100/95 leading-relaxed">
+                <p className="text-xs sm:text-sm text-slate-100/95 leading-relaxed line-clamp-2 sm:line-clamp-none">
                   {activeArt.description}
                 </p>
               </motion.div>
@@ -581,7 +582,7 @@ export const RegisterShopPage: React.FC<RegisterShopPageProps> = ({
           </div>
 
           {/* Bottom perks + phase indicator + demo switch */}
-          <div className="relative z-10 mt-10 space-y-5">
+          <div className="relative z-10 mt-5 sm:mt-8 lg:mt-10 space-y-3.5 sm:space-y-5">
             {/* Step Progress Dots */}
             <div className="flex items-center gap-2">
               {([1, 2, 3] as OnboardingPhase[]).map((stepNum) => {

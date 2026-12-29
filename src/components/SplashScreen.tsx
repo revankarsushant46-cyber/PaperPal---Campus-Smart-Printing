@@ -163,7 +163,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
   }, []);
 
   return (
-    <div className="min-h-screen w-full relative bg-[#f6f4ef] dark:bg-[#0b1217] text-slate-900 dark:text-slate-100 flex flex-col overflow-x-hidden">
+    <div className="min-h-dvh w-full relative bg-[#f6f4ef] dark:bg-[#0b1217] text-slate-900 dark:text-slate-100 flex flex-col overflow-x-clip">
       {/* Subtle tactile paper crease background texture across the entire landing page */}
       <div
         aria-hidden="true"
@@ -176,13 +176,13 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
       />
 
       {/* Fixed frosted-glass top navigation */}
-      <header className="fixed top-0 inset-x-0 z-50 w-full px-4 sm:px-6 lg:px-10 h-16 flex items-center justify-between border-b border-slate-900/10 dark:border-slate-700/60 bg-[#f6f4ef]/65 dark:bg-[#0b1217]/65 backdrop-blur-xl backdrop-saturate-150 shadow-[0_1px_12px_rgba(15,23,42,0.04)]">
-        <div className="flex items-center gap-6 sm:gap-8">
+      <header className="fixed top-0 inset-x-0 z-50 w-full px-3 sm:px-6 lg:px-10 h-16 flex items-center justify-between gap-2 border-b border-slate-900/10 dark:border-slate-700/60 bg-[#f6f4ef]/80 dark:bg-[#0b1217]/80 backdrop-blur-lg backdrop-saturate-150 shadow-[0_1px_12px_rgba(15,23,42,0.04)]">
+        <div className="flex items-center gap-4 sm:gap-8 min-w-0">
           <a
             href="#"
             onClick={() => setActiveNav('')}
             aria-label="PaperPal Home"
-            className="flex items-center gap-1.5 select-none shrink-0"
+            className="flex items-center gap-1.5 select-none shrink-0 active:opacity-80 transition-opacity"
           >
             <span className="w-8 h-9 overflow-hidden flex items-start justify-center rounded-md dark:bg-white/95 dark:p-0.5 shrink-0">
               <img
@@ -192,7 +192,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
                 className="w-12 h-12 max-w-none object-contain object-top -mt-0.5 mix-blend-multiply dark:mix-blend-normal"
               />
             </span>
-            <span className="flex items-baseline text-2xl font-extrabold tracking-tight whitespace-nowrap">
+            <span className="flex items-baseline text-xl sm:text-2xl font-extrabold tracking-tight whitespace-nowrap">
               <span className="text-slate-900 dark:text-white font-baloo">Paper</span>
               <span className="text-teal-600 dark:text-teal-400 font-baloo">Pal</span>
             </span>
@@ -239,20 +239,24 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
           </nav>
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-2.5 text-xs sm:text-sm font-medium">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 text-xs sm:text-sm font-medium shrink-0">
           <button
             type="button"
             onClick={() => onSelectRole('student')}
-            className="px-3.5 sm:px-4 py-1.5 rounded-full border border-slate-900/12 dark:border-slate-700/80 bg-white/75 dark:bg-slate-800/70 hover:bg-white dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 transition-colors cursor-pointer whitespace-nowrap"
+            aria-label="Student Portal"
+            className="px-3 sm:px-4 py-1.5 rounded-full border border-slate-900/12 dark:border-slate-700/80 bg-white/80 dark:bg-slate-800/80 hover:bg-white dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 transition-all active:scale-95 cursor-pointer whitespace-nowrap"
           >
-            Student Portal
+            <span className="sm:hidden">Student</span>
+            <span className="hidden sm:inline">Student Portal</span>
           </button>
           <button
             type="button"
             onClick={() => onSelectRole('shop_owner')}
-            className="px-3.5 sm:px-4 py-1.5 rounded-full bg-slate-900 hover:bg-slate-800 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 transition-colors cursor-pointer whitespace-nowrap"
+            aria-label="Shop Owner OS"
+            className="px-3 sm:px-4 py-1.5 rounded-full bg-slate-900 hover:bg-slate-800 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 transition-all active:scale-95 cursor-pointer whitespace-nowrap"
           >
-            Shop Owner OS
+            <span className="sm:hidden">Shop OS</span>
+            <span className="hidden sm:inline">Shop Owner OS</span>
           </button>
         </div>
       </header>

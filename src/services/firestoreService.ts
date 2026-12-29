@@ -214,6 +214,7 @@ export async function fetchShopsFromFirestore(fallbackImage: string): Promise<Sh
         phone: '',
         whatsapp: '',
         mapsQuery: String(d.mapsQuery || d.name || 'Campus Print Shop'),
+        upiId: d.upiId ? String(d.upiId) : undefined,
       };
     });
   } catch (error) {
@@ -250,6 +251,7 @@ export async function createShopInFirestore(uid: string, shop: Shop): Promise<vo
       rackCount: Math.min(500, Math.max(1, Math.round(Number(shop.rackCount) || 12))),
       featured: Boolean(shop.featured),
       mapsQuery: clampStr(shop.mapsQuery, 240, shop.name),
+      ...(shop.upiId ? { upiId: clampStr(shop.upiId, 120) } : {}),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });

@@ -352,7 +352,7 @@ export const HeroPreferencesCard: React.FC<HeroPreferencesCardProps> = ({
             className="flex items-center gap-1.5 hover:text-teal-500 dark:hover:text-teal-300 transition-colors cursor-pointer whitespace-nowrap"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>Recent shops</span>
+            <span>Print jobs</span>
           </button>
           <button
             type="button"

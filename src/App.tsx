@@ -44,6 +44,15 @@ import { DirectionsModal } from './components/DirectionsModal';
 import { UserProfileModal } from './components/UserProfileModal';
 import { ConfirmAccountModal } from './components/ConfirmAccountModal';
 import { SupportPrivacyModal, type SupportPrivacyTab } from './components/SupportPrivacyModal';
+import { PrintJobsModal } from './components/PrintJobsModal';
+import {
+  getUserOrderKey,
+  loadUserOrders,
+  saveUserOrders,
+  upsertUserOrder,
+  updateUserOrderLocal,
+  mergeUserOrders,
+} from './utils/userOrdersStorage';
 import { Footer } from './components/Footer';
 import { MotionConfig, motion, AnimatePresence } from 'motion/react';
 import { onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
@@ -558,6 +567,16 @@ export default function App() {
     'choose_fulfillment' | 'self_pickup_tracking' | 'qc_bundle' | 'qc_address_pay' | undefined
   >(undefined);
   const [showDirectionsModal, setShowDirectionsModal] = useState(false);
+  const [showPrintJobsModal, setShowPrintJobsModal] = useState(false);
+
+  const isStudentSignedIn = Boolean(authUser || userProfile.onboardingComplete);
+  const activeUserOrderKey = isStudentSignedIn
+    ? getUserOrderKey({
+        uid: authUser?.uid,
+        email: authUser?.email || userProfile.email,
+        phone: userProfile.phone,
+      })
+    : null;
 
   // Sync user profile, saved presets, orders, and public shops from Firestore when auth is ready
   useEffect(() => {
@@ -575,6 +594,17 @@ export default function App() {
         }
       })
       .catch((e) => console.warn('Shop catalog fetch fallback:', e));
+
+    // Restore strictly this user's saved orders (empty [] for new users on both dev and public links)
+    if (activeUserOrderKey) {
+      const localOrders = loadUserOrders(activeUserOrderKey);
+      setRecentOrders(localOrders);
+      const pendingLocal = localOrders.find((o) => o.status !== 'delivered' && o.status !== 'cancelled');
+      setActiveOrder(pendingLocal || null);
+    } else {
+      setRecentOrders([]);
+      setActiveOrder(null);
+    }
 
     if (authUser) {
       // One-time guarded seed of real RVCE shops into Firestore catalog (adds any missing entries)
@@ -606,33 +636,21 @@ export default function App() {
         }
       });
 
-      unsubOrders = subscribeOrdersForStudent(authUser.uid, (orders) => {
-        setRecentOrders(orders);
-        const pending = orders.find((o) => o.status !== 'delivered' && o.status !== 'cancelled');
-        if (pending) {
-          setActiveOrder(pending);
-        }
+      unsubOrders = subscribeOrdersForStudent(authUser.uid, (cloudOrders) => {
+        const localOrders = loadUserOrders(activeUserOrderKey);
+        const merged = mergeUserOrders(cloudOrders, localOrders);
+        saveUserOrders(activeUserOrderKey, merged);
+        setRecentOrders(merged);
+        const pending = merged.find((o) => o.status !== 'delivered' && o.status !== 'cancelled');
+        setActiveOrder(pending || null);
       });
-    } else if (IS_DEV_MODE) {
-      fetch('/api/orders')
-        .then((res) => (res.ok ? res.json() : []))
-        .then((data: Order[]) => {
-          if (data && data.length > 0) {
-            setRecentOrders(data);
-            const pending = data.find((o) => o.status !== 'delivered' && o.status !== 'cancelled');
-            if (pending) {
-              setActiveOrder(pending);
-            }
-          }
-        })
-        .catch((e) => console.warn('Initial order check fallback:', e));
     }
 
     return () => {
       unsubPresets?.();
       unsubOrders?.();
     };
-  }, [authReady, authUser]);
+  }, [authReady, authUser, activeUserOrderKey]);
 
   const triggerRoleTransition = (target: UserRole, openRegister = false) => {
     if (roleTimerRef.current) {
@@ -642,10 +660,10 @@ export default function App() {
     setRoleLoading(true);
     setCurrentRole(target);
     setShowRegisterPage(openRegister);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'auto' });
     roleTimerRef.current = window.setTimeout(() => {
       setRoleLoading(false);
-    }, 700);
+    }, 380);
   };
 
   // Smooth role switcher with full-width loading animation (always gates Student behind Sign-In)
@@ -698,6 +716,7 @@ export default function App() {
       phone: shopData.phone || ownerSession?.phone || userProfile.phone,
       whatsapp: shopData.whatsapp || (ownerSession?.phone || userProfile.phone).replace(/[^0-9]/g, ''),
       mapsQuery: encodeURIComponent(shopData.name || 'RVCE Road Bengaluru'),
+      upiId: shopData.upiId?.trim() || undefined,
     };
 
     setShops((prev) => [newShop, ...prev.filter((s) => s.id !== newShopId)]);
@@ -971,7 +990,8 @@ export default function App() {
   // Once order is created/paid
   const handleOrderCreated = (order: Order) => {
     setActiveOrder(order);
-    setRecentOrders((prev) => [order, ...prev.filter((o) => o.id !== order.id)]);
+    const updatedList = upsertUserOrder(activeUserOrderKey, order);
+    setRecentOrders(updatedList);
     setPostPayStepOverride('choose_fulfillment');
     setUploadSession(null);
     if (authUser) {
@@ -1013,6 +1033,7 @@ export default function App() {
       estimatedReadyTime: 'In ~10 mins',
     };
     setActiveOrder(updatedOrder);
+    setRecentOrders(upsertUserOrder(activeUserOrderKey, updatedOrder));
     setDeliveryMethod('quick_commerce');
     setDeliveryFee(fee);
     setBundleOrders([]);
@@ -1082,24 +1103,27 @@ export default function App() {
         );
       }
 
-      // Update active order state
-      setActiveOrder((prev) =>
-        prev
-          ? {
-              ...prev,
-              isReviewed: true,
-              rating: review.rating,
-              reviewComment: review.comment,
-            }
-          : null
-      );
+      // Update active order & per-user persisted history
+      const reviewPatch: Partial<Order> = {
+        isReviewed: true,
+        rating: review.rating,
+        reviewComment: review.comment,
+      };
+      setRecentOrders(updateUserOrderLocal(activeUserOrderKey, activeOrder.id, reviewPatch));
+      setActiveOrder((prev) => (prev ? { ...prev, ...reviewPatch } : null));
     } catch (e) {
       console.warn('Review submit fallback:', e);
     }
   };
 
-  // Update order status (for quick prototype simulation)
+  // Update order status (persisted per user so exact status survives logout & re-login)
   const handleUpdateOrderStatus = async (orderId: string, status: any) => {
+    const canCancel = status === 'queued' || status === 'free_edit_hold';
+    const nextList = updateUserOrderLocal(activeUserOrderKey, orderId, { status, canCancel });
+    setRecentOrders(nextList);
+    if (activeOrder && activeOrder.id === orderId) {
+      setActiveOrder({ ...activeOrder, status, canCancel });
+    }
     try {
       await fetch(`/api/orders/${orderId}`, {
         method: 'PATCH',
@@ -1111,18 +1135,21 @@ export default function App() {
           console.warn('Firestore order status warning:', e)
         );
       }
-      if (activeOrder && activeOrder.id === orderId) {
-        setActiveOrder({ ...activeOrder, status });
-      }
     } catch (e) {
-      if (activeOrder) {
-        setActiveOrder({ ...activeOrder, status });
-      }
+      console.warn('Order status sync fallback:', e);
     }
   };
 
-  // Cancel order flow
+  // Cancel order flow (persisted in user history as cancelled)
   const handleCancelActiveOrder = async (orderId: string) => {
+    const nextList = updateUserOrderLocal(activeUserOrderKey, orderId, {
+      status: 'cancelled',
+      canCancel: false,
+    });
+    setRecentOrders(nextList);
+    if (activeOrder && activeOrder.id === orderId) {
+      setActiveOrder({ ...activeOrder, status: 'cancelled', canCancel: false });
+    }
     try {
       await fetch(`/api/orders/${orderId}`, {
         method: 'PATCH',
@@ -1134,13 +1161,8 @@ export default function App() {
           console.warn('Firestore order cancel warning:', e)
         );
       }
-      if (activeOrder && activeOrder.id === orderId) {
-        setActiveOrder({ ...activeOrder, status: 'cancelled' });
-      }
     } catch (e) {
-      if (activeOrder) {
-        setActiveOrder({ ...activeOrder, status: 'cancelled' });
-      }
+      console.warn('Order cancel sync fallback:', e);
     }
   };
 
@@ -1323,7 +1345,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen w-full overflow-x-hidden app-canvas-surface text-slate-900 dark:text-slate-100 flex flex-col font-sans transition-colors duration-200">
+    <div className="min-h-dvh w-full overflow-x-clip app-canvas-surface text-slate-900 dark:text-slate-100 flex flex-col font-sans transition-colors duration-200">
       {/* Top Header */}
       <Header
         currentRole={currentRole}
@@ -1355,7 +1377,7 @@ export default function App() {
         isSignedIn={Boolean(authUser || userProfile.onboardingComplete)}
         shopOwnerName={shopOwnerSession?.name || ''}
         onOpenProfile={() => setShowProfileModal(true)}
-        onOpenRecent={() => handleDirectSearch('recent')}
+        onOpenRecent={() => setShowPrintJobsModal(true)}
         onOpenStarred={() => handleDirectSearch('starred')}
         onOpenContact={() => setSupportModalTab('support')}
         onOpenSupport={() => setSupportModalTab('support')}
@@ -1379,8 +1401,10 @@ export default function App() {
 
       {/* Main Content Area — Full Viewport Width with crisp clearance below fixed header */}
       <main
-        className={`flex-1 w-full px-4 sm:px-6 lg:px-8 pt-24 lg:pt-28 ${
-          activeOrder && activeScreen !== 'order_tracking' ? 'pb-24' : 'pb-8 lg:pb-10'
+        className={`flex-1 w-full px-3 sm:px-6 lg:px-8 pt-20 sm:pt-24 lg:pt-28 ${
+          activeOrder && activeScreen !== 'order_tracking'
+            ? 'pb-[calc(6rem+env(safe-area-inset-bottom,0px))]'
+            : 'pb-[max(2rem,env(safe-area-inset-bottom,0px))] lg:pb-10'
         }`}
       >
         {/* Role Switch Loading Surface */}
@@ -1496,7 +1520,7 @@ export default function App() {
                         onFindShop={handleFindShopWithPreferences}
                         onSavePreference={() => handleSaveCurrentPreference()}
                         onDirectSearch={() => handleDirectSearch('all')}
-                        onViewRecent={() => handleDirectSearch('recent')}
+                        onViewRecent={() => setShowPrintJobsModal(true)}
                         onViewStarred={() => handleDirectSearch('starred')}
                         userName={userProfile.name.split(' ')[0]}
                         isAddPhotoMode={isAddPhotoMode}
@@ -1713,7 +1737,7 @@ export default function App() {
           }
         }}
         onClose={() => setShowProfileModal(false)}
-        orders={activeOrder ? [activeOrder] : []}
+        orders={recentOrders}
         isSignedIn={Boolean(authUser)}
         hasAccount={Boolean(authUser || userProfile.onboardingComplete || studentSessionToken)}
         authEmail={authUser?.email}
@@ -1804,6 +1828,32 @@ export default function App() {
         onDeletePreference={handleDeletePreference}
         onSaveCurrentAsPreference={(name) => handleSaveCurrentPreference(name)}
         currentPreferences={preferences}
+      />
+
+      {/* Dedicated Recent Print Jobs & Ongoing Orders Modal */}
+      <PrintJobsModal
+        isOpen={showPrintJobsModal}
+        orders={recentOrders}
+        onClose={() => setShowPrintJobsModal(false)}
+        onTrackOrder={(order) => {
+          setActiveOrder(order);
+          const matchedShop = shops.find((s) => s.id === order.shopId);
+          if (matchedShop) {
+            setSelectedShop(matchedShop);
+          }
+          setPostPayStepOverride(
+            order.deliveryMethod === 'quick_commerce' && order.deliveryFee > 0
+              ? undefined
+              : 'self_pickup_tracking'
+          );
+          setShowPrintJobsModal(false);
+          setActiveScreen('order_tracking');
+        }}
+        onStartPrint={() => {
+          setShowPrintJobsModal(false);
+          setActiveScreen('home');
+          window.scrollTo({ top: 0, behavior: 'auto' });
+        }}
       />
 
       {/* Global Customer Support & Privacy Policy Portal */}

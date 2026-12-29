@@ -297,7 +297,7 @@ export const SupportPrivacyModal: React.FC<SupportPrivacyModalProps> = ({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
-            className="absolute inset-0 bg-slate-950/65 backdrop-blur-md cursor-pointer"
+            className="absolute inset-0 bg-slate-950/65 backdrop-blur-sm cursor-pointer"
           />
 
           <motion.div
@@ -305,10 +305,10 @@ export const SupportPrivacyModal: React.FC<SupportPrivacyModalProps> = ({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.98 }}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            className="relative z-10 w-full max-w-5xl max-h-[92vh] rounded-xl bg-white dark:bg-[#0b151c] border border-slate-200 dark:border-slate-700/80 shadow-2xl flex flex-col overflow-hidden text-slate-900 dark:text-slate-100"
+            className="relative z-10 w-full max-w-5xl max-h-[92dvh] rounded-xl bg-white dark:bg-[#0b151c] border border-slate-200 dark:border-slate-700/80 shadow-2xl flex flex-col overflow-hidden text-slate-900 dark:text-slate-100"
           >
             {/* Top IT Portal Bar */}
-            <div className="shrink-0 bg-gradient-to-r from-[#062a33] via-[#0a3c46] to-[#0f766e] px-5 sm:px-7 py-4 text-white flex flex-wrap items-center justify-between gap-3">
+            <div className="shrink-0 bg-gradient-to-r from-[#062a33] via-[#0a3c46] to-[#0f766e] px-4 sm:px-7 py-3.5 sm:py-4 text-white flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-10 h-10 rounded-lg bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
                   {activeTab === 'support' ? (

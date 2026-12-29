@@ -30,6 +30,7 @@ export interface Shop {
   phone: string;
   whatsapp: string;
   mapsQuery: string;
+  upiId?: string;
 }
 
 export interface GeoCoords {
