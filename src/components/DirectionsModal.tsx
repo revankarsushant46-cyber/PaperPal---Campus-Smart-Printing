@@ -125,7 +125,7 @@ export const DirectionsModal: React.FC<DirectionsModalProps> = ({ shop, userLoca
               3
             </div>
             <p className="font-medium text-slate-900 dark:text-white">
-              Look for the green "Zero-Wait Pickup Rack" on the left wall. Your prints will be ready in Rack #04.
+              Head to the pickup counter and share your order number or name (or 4-digit OTP for sensitive docs).
             </p>
           </div>
         </div>

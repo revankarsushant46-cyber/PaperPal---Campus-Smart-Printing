@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Shop, PrintPreferences, UploadedDoc, Order, GeoCoords, PlaceSelection } from '../types';
 import { PostOrderRatingModal } from './PostOrderRatingModal';
@@ -8,7 +8,7 @@ import { AddressAutocompleteInput } from './AddressAutocompleteInput';
 import { calculateLeaveTimeInfo } from '../utils/documentPreviewModel';
 import { calculatePrintEstimate, formatRupees, formatUnitRate, PRIVACY_COVER_FEE } from '../utils/pricing';
 import { formatPreferenceSummary, getAdditionalFeeLabel } from '../utils/printOptions';
-import { IS_PRODUCTION_MODE } from '../utils/envConfig';
+import { IS_PRODUCTION_MODE, IS_DEV_MODE } from '../utils/envConfig';
 import { buildUpiDeepLink, buildUpiQrImageUrl } from '../utils/upiLinks';
 import { computeShopDistance } from '../utils/distance';
 import {
@@ -17,6 +17,7 @@ import {
   generateStrongOtp,
   getEscrowStatusLabel,
   getRemainingAutoSettleLabel,
+  isBulkSplitOrder,
   shouldShowPickupOtp,
 } from '../utils/escrow';
 import {
@@ -44,6 +45,8 @@ import {
   CheckCircle2,
   HelpCircle,
   Smartphone,
+  KeyRound,
+  Printer,
 } from 'lucide-react';
 
 interface PaymentViewProps {
@@ -192,6 +195,60 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
     return () => window.clearInterval(timer);
   }, [postPayStep, activeOrder?.id, activeOrder?.status]);
 
+  // Automatic redirect to home page when order is completed & delivered
+  const [redirectCountdown, setRedirectCountdown] = useState<number | null>(null);
+  const onGoHomeRef = useRef(onGoHome);
+  useEffect(() => {
+    onGoHomeRef.current = onGoHome;
+  }, [onGoHome]);
+
+  useEffect(() => {
+    if (activeOrder?.status === 'delivered') {
+      setRedirectCountdown(3);
+      const interval = window.setInterval(() => {
+        setRedirectCountdown((prev) => {
+          if (prev === null || prev <= 1) {
+            window.clearInterval(interval);
+            onGoHomeRef.current();
+            return 0;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+      return () => window.clearInterval(interval);
+    } else {
+      setRedirectCountdown(null);
+    }
+  }, [activeOrder?.status]);
+
+  // Public Mode: Order automatically advances on its own without manual simulation buttons
+  // (Queued ~4s -> Printing ~6s -> Ready ~8s -> Delivered -> Redirect to Home)
+  // Dev Mode strictly waits for Shop OS simulation (Queued -> Print clicked in Shop OS -> Printing -> Ready -> Pickup/OTP verified -> Delivered)
+  useEffect(() => {
+    if (IS_DEV_MODE) return;
+    if (!activeOrder || activeOrder.status === 'delivered' || activeOrder.status === 'cancelled') return;
+
+    let timer: number | undefined;
+    if (activeOrder.status === 'queued') {
+      timer = window.setTimeout(() => {
+        onUpdateOrderStatus?.(activeOrder.id, 'printing');
+      }, 4000);
+    } else if (activeOrder.status === 'printing') {
+      timer = window.setTimeout(() => {
+        onPatchOrder?.(activeOrder.id, { masterPrintDone: true, xeroxDone: true });
+        onUpdateOrderStatus?.(activeOrder.id, 'ready');
+      }, 6000);
+    } else if (activeOrder.status === 'ready') {
+      timer = window.setTimeout(() => {
+        onUpdateOrderStatus?.(activeOrder.id, 'delivered');
+      }, 8000);
+    }
+
+    return () => {
+      if (timer) window.clearTimeout(timer);
+    };
+  }, [activeOrder?.id, activeOrder?.status, onUpdateOrderStatus, onPatchOrder]);
+
   // Unified print pricing calculations (NO rounding; single source of truth via pricing.ts)
   const isSpecialtyPrint =
     preferences.printType === 'photo' || preferences.printType === 'poster';
@@ -269,7 +326,6 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
       bulkDiscount,
       totalAmount: printTotalAmount,
       status: 'queued',
-      pickupRackNumber: 'Rack #04',
       privacyEnvelope: isSensitive,
       collectionOtp: sensitiveOtp,
       hasSensitiveOtp: isSensitive,
@@ -469,12 +525,14 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                   </p>
                 </div>
               </div>
-              <div className="px-3.5 py-2 rounded-md bg-slate-900 text-white shrink-0 self-start sm:self-center">
-                <div className="text-[10px] uppercase tracking-wider text-slate-400">Handover OTP</div>
-                <div className="text-xl font-mono font-bold tracking-[0.2em] text-teal-300 tabular-nums">
-                  {activeOrder.collectionOtp}
+              {activeOrder.privacyEnvelope && activeOrder.collectionOtp && (
+                <div className="px-3.5 py-2 rounded-md bg-slate-900 text-white shrink-0 self-start sm:self-center">
+                  <div className="text-[10px] uppercase tracking-wider text-slate-400">Handover OTP</div>
+                  <div className="text-xl font-mono font-bold tracking-[0.2em] text-teal-300 tabular-nums">
+                    {activeOrder.collectionOtp}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           </div>
 
@@ -500,7 +558,7 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                     Collect by Yourself
                   </h2>
                   <p className="text-sm text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
-                    See live print progress, the exact time to leave your room so you arrive right on time, Rack #04 pickup, and walking directions in Google Maps.
+                    See live print progress, the exact time to leave your room so you arrive right on time, counter pickup, and walking directions in Google Maps.
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 pt-2">
@@ -935,14 +993,14 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                     {activeOrder.status === 'ready'
                       ? 'Ready — Walk over now'
                       : isDelivered
-                      ? 'Collected'
+                      ? 'Order Delivered'
                       : leaveInfo.statusLabel}
                   </div>
                   <p className="text-xs text-teal-100/80">
                     {activeOrder.status === 'ready'
-                      ? `Waiting at ${activeOrder.pickupRackNumber || 'Rack #04'} at ${shop.name}.`
+                      ? `Ready for pickup at the ${shop.name} counter.`
                       : isDelivered
-                      ? 'Thank you for printing with PaperPal!'
+                      ? 'Thank you for printing with PaperPal! Redirecting to home…'
                       : leaveInfo.detailLabel}
                   </p>
                 </div>
@@ -991,7 +1049,7 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                       : activeOrder.status === 'printing'
                       ? 'Now Printing at Shop'
                       : activeOrder.status === 'ready'
-                      ? 'Ready at Assigned Rack'
+                      ? 'Ready at Shop Counter'
                       : isDelivered
                       ? 'Order Collected'
                       : 'Order Cancelled'}
@@ -1007,9 +1065,9 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
               {!isCancelled && (
                 <div className="grid grid-cols-4 gap-3 mt-6 pt-6 border-t border-slate-100 dark:border-slate-800 text-center">
                   {[
-                    { n: 1, title: 'Queued', sub: 'Position #2', active: true },
-                    { n: 2, title: 'Printing', sub: 'Laser run', active: ['printing', 'ready', 'delivered'].includes(activeOrder.status) },
-                    { n: 3, title: 'Ready', sub: activeOrder.pickupRackNumber || 'Rack #04', active: ['ready', 'delivered'].includes(activeOrder.status) },
+                    { n: 1, title: 'Queued', sub: 'Sent to desk', active: true },
+                    { n: 2, title: 'Printing', sub: isBulkSplitOrder(activeOrder) ? 'Master + Xerox' : 'Auto print', active: ['printing', 'ready', 'delivered'].includes(activeOrder.status) },
+                    { n: 3, title: 'Ready', sub: 'Shop Counter', active: ['ready', 'delivered'].includes(activeOrder.status) },
                     {
                       n: 4,
                       title: 'Collected',
@@ -1031,6 +1089,47 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                       <div className="text-[11px] text-slate-500 dark:text-slate-400">{s.sub}</div>
                     </div>
                   ))}
+                </div>
+              )}
+
+              {!isCancelled && isBulkSplitOrder(activeOrder) && (
+                <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                  <div className="flex items-center justify-between px-3 py-2.5 rounded-md bg-slate-50 dark:bg-[#091218] border border-slate-200/80 dark:border-slate-800">
+                    <span className="font-semibold text-slate-700 dark:text-slate-300">
+                      Master Print ({Math.max(1, (activeOrder.preferences?.copies || 1) - (activeOrder.preferences?.bulkCopies || 0))})
+                    </span>
+                    <span
+                      className={`font-bold ${
+                        activeOrder.masterPrintDone || activeOrder.status === 'ready' || isDelivered
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : activeOrder.status === 'printing'
+                          ? 'text-sky-600 dark:text-sky-400'
+                          : 'text-slate-400'
+                      }`}
+                    >
+                      {activeOrder.masterPrintDone || activeOrder.status === 'ready' || isDelivered
+                        ? 'Done'
+                        : activeOrder.status === 'printing'
+                        ? 'Printing…'
+                        : 'Queued'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between px-3 py-2.5 rounded-md bg-slate-50 dark:bg-[#091218] border border-slate-200/80 dark:border-slate-800">
+                    <span className="font-semibold text-slate-700 dark:text-slate-300">
+                      Xerox Copies ({Math.max(0, activeOrder.preferences?.bulkCopies || 0)})
+                    </span>
+                    <span
+                      className={`font-bold ${
+                        activeOrder.xeroxDone || activeOrder.status === 'ready' || isDelivered
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-amber-600 dark:text-amber-400'
+                      }`}
+                    >
+                      {activeOrder.xeroxDone || activeOrder.status === 'ready' || isDelivered
+                        ? 'Done'
+                        : 'In Progress'}
+                    </span>
+                  </div>
                 </div>
               )}
             </div>
@@ -1131,8 +1230,17 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
               ) : (
                 <PostOrderRatingModal
                   order={activeOrder}
-                  onSubmitReview={(review) => onSubmitReview?.(review)}
-                  onDismiss={() => {}}
+                  onSubmitReview={(review) => {
+                    onSubmitReview?.(review);
+                    if (isDelivered) {
+                      setTimeout(() => onGoHomeRef.current(), 1200);
+                    }
+                  }}
+                  onDismiss={() => {
+                    if (isDelivered) {
+                      onGoHomeRef.current();
+                    }
+                  }}
                 />
               ))}
           </div>
@@ -1173,15 +1281,15 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                       </div>
                     </div>
                     <div className="text-right">
-                      <div className="text-xs text-slate-400">Assigned Rack</div>
-                      <div className="text-xl font-bold text-teal-400 tabular-nums">
-                        {activeOrder.pickupRackNumber || 'Rack #04'}
+                      <div className="text-xs text-slate-400">Collection</div>
+                      <div className="text-lg font-bold text-teal-400">
+                        Shop Counter
                       </div>
                     </div>
                   </div>
                   <p className="text-xs text-teal-200/80 leading-relaxed">
                     {activeOrder.privacyEnvelope
-                      ? 'Sealed in a tamper-evident sleeve. Shopkeepers cannot see this OTP until you share it.'
+                      ? 'Sealed in a tamper-evident sleeve. Shopkeepers cannot see this OTP until you share it (for Quick Commerce delivery, your rider receives the same OTP for verification).'
                       : 'Once you pay cash or offline UPI at the shop, share this OTP so the shopkeeper clears your escrow hold and returns your money.'}
                   </p>
                 </div>
@@ -1203,40 +1311,88 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                       <div className="text-xs text-slate-300 mt-0.5">{activeOrder.userName}</div>
                     </div>
                     <div className="text-right">
-                      <div className="text-xs text-slate-400">Assigned Rack</div>
-                      <div className="text-xl font-bold text-teal-400 tabular-nums">
-                        {activeOrder.pickupRackNumber || 'Rack #04'}
+                      <div className="text-xs text-slate-400">Collection</div>
+                      <div className="text-lg font-bold text-teal-400">
+                        Shop Counter
                       </div>
                     </div>
                   </div>
                   <p className="text-xs text-slate-300 leading-relaxed">
-                    Standard pickup orders do not require an OTP. Tell the shopkeeper your order number or name and they will mark it delivered.
+                    Standard pickup orders do not require an OTP. Tell the shopkeeper your order number or name and they will confirm pickup.
                   </p>
                 </div>
               )
             )}
 
-            {!isCancelled && (
-              <div className="p-5 rounded-lg bg-white dark:bg-[#0e1820] border border-slate-200 dark:border-slate-800 space-y-3">
-                <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
-                  Simulate Order Status
-                </span>
-                <div className="flex flex-wrap gap-2">
-                  {(['printing', 'ready', 'delivered'] as const).map((st, idx) => (
-                    <button
-                      key={st}
-                      type="button"
-                      onClick={() => onUpdateOrderStatus?.(activeOrder.id, st)}
-                      className={`px-3 py-1.5 rounded-md border text-xs font-semibold cursor-pointer transition-colors ${
-                        activeOrder.status === st
-                          ? 'bg-teal-600 text-white border-teal-600'
-                          : 'bg-slate-50 dark:bg-[#091218] text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-teal-500'
-                      }`}
-                    >
-                      {idx + 1}. {st === 'printing' ? 'Printing' : st === 'ready' ? 'Ready at Rack' : 'Collected'}
-                    </button>
-                  ))}
+            {/* Celebratory delivery banner & auto-redirect countdown */}
+            {isDelivered && (
+              <div className="p-4 sm:p-5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700/80 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                      <CheckCircle2 className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h4 className="text-sm font-extrabold text-emerald-950 dark:text-emerald-100">
+                        Order Completed &amp; Delivered!
+                      </h4>
+                      <p className="text-xs text-emerald-800/85 dark:text-emerald-300">
+                        {redirectCountdown !== null && redirectCountdown > 0
+                          ? `Redirecting to home in ${redirectCountdown}s…`
+                          : 'Redirecting to home…'}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onGoHome}
+                    className="px-3.5 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer transition-colors shrink-0"
+                  >
+                    Go to Home Now
+                  </button>
                 </div>
+              </div>
+            )}
+
+            {/* Dev Mode Live Shop OS Sync (Customer dashboard naturally reflects Shop OS state) */}
+            {IS_DEV_MODE && Boolean(activeOrder.isDemoOrder) && !isCancelled && !isDelivered && (
+              <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-[#0c161e] border border-slate-200 dark:border-slate-800 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-teal-700 dark:text-teal-400 flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5" />
+                    <span>Live Shop OS Sync</span>
+                  </span>
+                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 capitalize tabular-nums">
+                    Status: {activeOrder.status}
+                  </span>
+                </div>
+
+                {activeOrder.status === 'queued' && (
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    Order is queued at campus print desk. Waiting for the shopkeeper to click <strong>Auto Print</strong> in Shop OS.
+                  </p>
+                )}
+
+                {activeOrder.status === 'printing' && (
+                  <div className="flex items-center gap-2 p-2.5 rounded-md bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 text-xs text-sky-800 dark:text-sky-200">
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0 text-sky-600 dark:text-sky-400" />
+                    <span>Printing underway on shop desk (auto-advancing to Ready in ~2.5s)…</span>
+                  </div>
+                )}
+
+                {activeOrder.status === 'ready' && (
+                  <div className="p-2.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-800 dark:text-emerald-200">
+                    {activeOrder.privacyEnvelope ? (
+                      <p>
+                        Sensitive document sealed! Give your collection OTP <strong className="font-mono text-emerald-900 dark:text-emerald-100">{activeOrder.collectionOtp}</strong> to the shopkeeper in Shop OS to complete pickup.
+                      </p>
+                    ) : (
+                      <p>
+                        Order printed and ready! The shopkeeper will click <strong>Confirm Pickup</strong> in Shop OS when handed over.
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 

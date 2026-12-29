@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { Shop, Order, GeoCoords } from '../types';
 import { PostOrderRatingModal } from './PostOrderRatingModal';
 import { GoogleLiveTrackingMap } from './GoogleLiveTrackingMap';
-import { IS_DEV_MODE } from '../utils/envConfig';
 import {
   Bike,
   MapPin,
@@ -16,9 +15,6 @@ import {
   ArrowLeft,
   Star,
   Clock,
-  SlidersHorizontal,
-  ChevronDown,
-  ChevronUp,
   Printer,
   PackageCheck,
 } from 'lucide-react';
@@ -75,7 +71,7 @@ const PROGRESS_STEPS: {
   {
     id: 'arrived',
     label: 'Arrived at drop point',
-    detail: 'Share OTP to collect',
+    detail: 'Verify handover to collect',
     matchStages: ['arrived', 'delivered'],
     icon: MapPin,
   },
@@ -105,75 +101,58 @@ export const QuickCommerceLiveTrackingView: React.FC<QuickCommerceLiveTrackingVi
   const [routeDistanceText, setRouteDistanceText] = useState<string>('1.1 km');
   const [copiedOtp, setCopiedOtp] = useState<boolean>(false);
   const [callRiderModalOpen, setCallRiderModalOpen] = useState<boolean>(false);
+  const [showReviewPrompt, setShowReviewPrompt] = useState<boolean>(false);
+  const [deliveryRedirectSeconds, setDeliveryRedirectSeconds] = useState<number | null>(null);
+
+  const destinationLabel = order.deliveryAddress || 'Campus Hostel / Drop Location';
+  const shopCoords = shop.coords || DEFAULT_SHOP_COORDS;
+  const destinationCoords = order.deliveryCoords || DEFAULT_DEST_COORDS;
+
   const [chatModalOpen, setChatModalOpen] = useState<boolean>(false);
-  const [showDemoControls, setShowDemoControls] = useState<boolean>(false);
   const [chatMessages, setChatMessages] = useState<string[]>([
-    `Rider Rahul: I have picked up your sealed print order (#${order.orderNumber}) from ${shop.name}. Heading to your location now.`,
+    order.privacyEnvelope
+      ? 'Rider Rahul: On my way to your drop point. Tamper-evident sleeve is intact.'
+      : 'Rider Rahul: On my way to your drop point with your print order.',
   ]);
   const [newMessage, setNewMessage] = useState<string>('');
-  const [showReviewPrompt, setShowReviewPrompt] = useState<boolean>(false);
-
-  const shopCoords: GeoCoords = order.shopCoords || DEFAULT_SHOP_COORDS;
-  const destinationCoords: GeoCoords = order.deliveryCoords || DEFAULT_DEST_COORDS;
-  const destinationLabel = order.deliveryAddress || 'Hostel Quad 4, Room 218';
-
-  // Smooth live rider interpolation along the real Google Maps route
   useEffect(() => {
-    if (stage === 'delivered' || stage === 'arrived' || stage === 'confirmed') return;
-
-    const interval = window.setInterval(() => {
-      setSecondsRemaining((prev) => Math.max(0, prev - 1));
-      if (stage === 'out_for_delivery') {
-        setRiderProgress((prev) => {
-          const next = prev + 0.9;
-          if (next >= 98) {
-            setStage('arrived');
-            onUpdateOrderStatus?.(order.id, 'ready');
-            return 100;
-          }
-          return next;
-        });
+    if (order.status === 'delivered') {
+      setStage('delivered');
+      setRiderProgress(100);
+      setSecondsRemaining(0);
+    } else if (order.status === 'ready') {
+      if (stage !== 'arrived' && stage !== 'delivered') {
+        setStage('arrived');
+        setRiderProgress(100);
+        setSecondsRemaining(0);
       }
-    }, 900);
+    } else if (order.status === 'printing') {
+      if (stage === 'confirmed') {
+        setStage('printing');
+        setRiderProgress(10);
+      }
+    }
+  }, [order.status, stage]);
 
-    return () => window.clearInterval(interval);
-  }, [stage, order.id, onUpdateOrderStatus]);
-
+  // Automatic redirect to home page when quick commerce delivery is completed
   useEffect(() => {
-    if (stage === 'delivered' && !order.isReviewed) {
-      const timer = window.setTimeout(() => setShowReviewPrompt(true), 600);
-      return () => window.clearTimeout(timer);
+    if (stage === 'delivered' || order.status === 'delivered') {
+      setDeliveryRedirectSeconds(3);
+      const interval = window.setInterval(() => {
+        setDeliveryRedirectSeconds((prev) => {
+          if (prev === null || prev <= 1) {
+            window.clearInterval(interval);
+            onCloseOrHome?.();
+            return 0;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+      return () => window.clearInterval(interval);
+    } else {
+      setDeliveryRedirectSeconds(null);
     }
-  }, [stage, order.isReviewed]);
-
-  const handleStageChange = (newStage: DeliveryStage) => {
-    setStage(newStage);
-    if (newStage === 'confirmed') {
-      setRiderProgress(0);
-      setSecondsRemaining(600);
-      onUpdateOrderStatus?.(order.id, 'queued');
-    } else if (newStage === 'printing') {
-      setRiderProgress(5);
-      setSecondsRemaining(460);
-      onUpdateOrderStatus?.(order.id, 'printing');
-    } else if (newStage === 'packed') {
-      setRiderProgress(12);
-      setSecondsRemaining(380);
-      onUpdateOrderStatus?.(order.id, 'printing');
-    } else if (newStage === 'out_for_delivery') {
-      setRiderProgress(42);
-      setSecondsRemaining(260);
-      onUpdateOrderStatus?.(order.id, 'ready');
-    } else if (newStage === 'arrived') {
-      setRiderProgress(100);
-      setSecondsRemaining(0);
-      onUpdateOrderStatus?.(order.id, 'ready');
-    } else if (newStage === 'delivered') {
-      setRiderProgress(100);
-      setSecondsRemaining(0);
-      onUpdateOrderStatus?.(order.id, 'delivered');
-    }
-  };
+  }, [stage, order.status, onCloseOrHome]);
 
   const handleCopyOtp = () => {
     navigator.clipboard?.writeText(order.collectionOtp);
@@ -189,7 +168,9 @@ export const QuickCommerceLiveTrackingView: React.FC<QuickCommerceLiveTrackingVi
     window.setTimeout(() => {
       setChatMessages((prev) => [
         ...prev,
-        'Rider Rahul: Got it! Reaching your drop point shortly. Please keep your 4-digit OTP ready.',
+        order.privacyEnvelope
+          ? 'Rider Rahul: Got it! Reaching your drop point shortly. Please keep your 4-digit OTP ready (same code shared with me for verification).'
+          : `Rider Rahul: Got it! Reaching your drop point shortly. Just share your name or order #${order.orderNumber} to collect.`,
       ]);
     }, 1000);
   };
@@ -215,7 +196,9 @@ export const QuickCommerceLiveTrackingView: React.FC<QuickCommerceLiveTrackingVi
       : stage === 'out_for_delivery'
       ? `Rahul is on the way to ${destinationLabel} (${routeDistanceText}).`
       : stage === 'arrived'
-      ? `Rahul is waiting at ${destinationLabel}. Share OTP below to collect.`
+      ? order.privacyEnvelope
+        ? `Rahul is waiting at ${destinationLabel}. Share the same 4-digit OTP below to collect.`
+        : `Rahul is waiting at ${destinationLabel}. Share your name (${order.userName}) or #${order.orderNumber} to collect.`
       : `Delivered to ${destinationLabel}. Thank you for using PaperPal.`;
 
   return (
@@ -295,25 +278,36 @@ export const QuickCommerceLiveTrackingView: React.FC<QuickCommerceLiveTrackingVi
                 </h1>
               </div>
 
-              {/* Compact Handover OTP Pill */}
-              <button
-                type="button"
-                onClick={handleCopyOtp}
-                title="Copy delivery handover OTP"
-                className="shrink-0 px-3 py-2 rounded-lg bg-white/8 hover:bg-white/14 border border-white/15 text-right cursor-pointer transition-colors"
-              >
-                <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-400">
-                  OTP
-                </span>
-                <span className="flex items-center gap-1.5 text-lg font-extrabold font-mono tracking-widest text-teal-300 tabular-nums">
-                  <span>{order.collectionOtp}</span>
-                  {copiedOtp ? (
-                    <Check className="w-3.5 h-3.5 text-emerald-400" />
-                  ) : (
-                    <Copy className="w-3.5 h-3.5 text-slate-400" />
-                  )}
-                </span>
-              </button>
+              {/* Compact Handover Verification Box (OTP ONLY for sensitive docs) */}
+              {order.privacyEnvelope && order.collectionOtp ? (
+                <button
+                  type="button"
+                  onClick={handleCopyOtp}
+                  title="Copy sensitive delivery OTP (shared with rider)"
+                  className="shrink-0 px-3 py-2 rounded-lg bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/40 text-right cursor-pointer transition-colors"
+                >
+                  <span className="block text-[9px] font-bold uppercase tracking-wider text-violet-200">
+                    Rider OTP
+                  </span>
+                  <span className="flex items-center gap-1.5 text-lg font-extrabold font-mono tracking-widest text-white tabular-nums">
+                    <span>{order.collectionOtp}</span>
+                    {copiedOtp ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5 text-violet-200" />
+                    )}
+                  </span>
+                </button>
+              ) : (
+                <div className="shrink-0 px-3 py-2 rounded-lg bg-white/8 border border-white/15 text-right">
+                  <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                    Handover
+                  </span>
+                  <span className="block text-xs font-bold text-teal-300 mt-0.5">
+                    Name / #{order.orderNumber}
+                  </span>
+                </div>
+              )}
             </div>
 
             <p className="text-xs text-slate-300 leading-relaxed">{statusSubtitle}</p>
@@ -419,56 +413,28 @@ export const QuickCommerceLiveTrackingView: React.FC<QuickCommerceLiveTrackingVi
             </div>
           </div>
 
-          {/* Subtle collapsible Dev Controls (hidden in production mode) */}
-          {IS_DEV_MODE && (
-            <div className="rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-slate-50/70 dark:bg-[#0b1318]">
+          {/* Delivered Celebration Banner with Auto-redirect Countdown */}
+          {(stage === 'delivered' || order.status === 'delivered') && (
+            <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700/80 text-center space-y-2.5 shadow-md">
+              <div className="w-10 h-10 rounded-full bg-emerald-600 text-white flex items-center justify-center mx-auto shadow-sm">
+                <CheckCircle2 className="w-6 h-6" />
+              </div>
+              <div>
+                <h4 className="text-sm font-bold text-emerald-950 dark:text-emerald-100">
+                  Print Package Handed Over!
+                </h4>
+                <p className="text-xs text-emerald-800 dark:text-emerald-300 mt-0.5">
+                  Your prints have been delivered. Returning to home in{' '}
+                  <span className="font-bold underline">{deliveryRedirectSeconds ?? 3}s</span>…
+                </p>
+              </div>
               <button
                 type="button"
-                onClick={() => setShowDemoControls((v) => !v)}
-                className="w-full px-3.5 py-2.5 flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
+                onClick={onCloseOrHome}
+                className="inline-flex items-center justify-center px-4 py-2 text-xs font-bold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm cursor-pointer transition-colors"
               >
-                <span className="inline-flex items-center gap-1.5">
-                  <SlidersHorizontal className="w-3.5 h-3.5" />
-                  <span>Preview stage controls</span>
-                </span>
-                {showDemoControls ? (
-                  <ChevronUp className="w-3.5 h-3.5" />
-                ) : (
-                  <ChevronDown className="w-3.5 h-3.5" />
-                )}
+                Go to Home Now
               </button>
-              {showDemoControls && (
-                <div className="px-3.5 pb-3 pt-1 flex flex-wrap gap-1.5 border-t border-slate-200/70 dark:border-slate-800">
-                  <button
-                    type="button"
-                    onClick={() => handleStageChange('printing')}
-                    className="px-2.5 py-1 text-[11px] font-medium rounded-md bg-white dark:bg-[#101920] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer"
-                  >
-                    Printing
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleStageChange('out_for_delivery')}
-                    className="px-2.5 py-1 text-[11px] font-medium rounded-md bg-white dark:bg-[#101920] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer"
-                  >
-                    On the Way
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleStageChange('arrived')}
-                    className="px-2.5 py-1 text-[11px] font-medium rounded-md bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300 cursor-pointer"
-                  >
-                    Arrived
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleStageChange('delivered')}
-                    className="px-2.5 py-1 text-[11px] font-semibold rounded-md bg-emerald-600 text-white cursor-pointer"
-                  >
-                    Delivered
-                  </button>
-                </div>
-              )}
             </div>
           )}
         </div>

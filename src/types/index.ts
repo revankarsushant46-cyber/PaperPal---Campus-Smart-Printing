@@ -189,6 +189,10 @@ export interface Order {
   escrowClearedAt?: string;
   completedAt?: string;
   cashPaymentRequested?: boolean;
+  masterPrintDone?: boolean;
+  xeroxDone?: boolean;
+  autoPrintStartedAt?: string;
+  otpVerifiedAt?: string;
   createdAt: string;
   estimatedReadyTime: string;
   upiTransactionId?: string;

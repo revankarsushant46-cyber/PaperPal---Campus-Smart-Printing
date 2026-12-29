@@ -6,6 +6,9 @@ import {
   getRemainingAutoSettleLabel,
   shouldShowPickupOtp,
   redactOrderOtpsForShop,
+  isBulkSplitOrder,
+  getOrderClassification,
+  isEscrowCleared,
 } from './escrow.ts';
 import { formatSecondsCountdown } from './documentPreviewModel.ts';
 
@@ -108,4 +111,38 @@ test('escrow labels and 24h auto-settle countdown format accurately', () => {
   assert.equal(formatSecondsCountdown(54), '54s');
   assert.equal(formatSecondsCountdown(125), '2m 05s');
   assert.equal(formatSecondsCountdown(0), '0s');
+});
+
+test('isBulkSplitOrder, getOrderClassification, and isEscrowCleared behave accurately', () => {
+  const basePrefs = {
+    printType: 'bw' as const,
+    format: 'A4' as const,
+    binding: 'staple' as const,
+    copies: 1,
+    pageCount: 5,
+    isBulkMode: false,
+    isSensitive: false,
+  };
+
+  assert.equal(isBulkSplitOrder({ preferences: basePrefs }), false);
+  assert.equal(getOrderClassification({ privacyEnvelope: false, preferences: basePrefs }), 'normal');
+
+  const bulkPrefs = { ...basePrefs, isBulkMode: true, copies: 11, bulkCopies: 10 };
+  assert.equal(isBulkSplitOrder({ preferences: bulkPrefs }), true);
+  assert.equal(getOrderClassification({ privacyEnvelope: false, preferences: bulkPrefs }), 'bulk');
+
+  // Photo/poster never split into bulk xerox
+  const photoPrefs = { ...bulkPrefs, printType: 'photo' as const };
+  assert.equal(isBulkSplitOrder({ preferences: photoPrefs }), false);
+
+  // Sensitive takes priority over bulk
+  assert.equal(getOrderClassification({ privacyEnvelope: true, preferences: bulkPrefs }), 'sensitive');
+
+  // Escrow cleared states
+  assert.equal(isEscrowCleared('cleared_app'), true);
+  assert.equal(isEscrowCleared('cleared_cash'), true);
+  assert.equal(isEscrowCleared('auto_settled_24h'), true);
+  assert.equal(isEscrowCleared('held'), false);
+  assert.equal(isEscrowCleared('refunded'), false);
+  assert.equal(isEscrowCleared(undefined), false);
 });

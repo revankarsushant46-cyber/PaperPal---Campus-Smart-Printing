@@ -309,7 +309,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                           </span>
                         </div>
                         <div className="text-[11px] text-slate-600 dark:text-slate-300 truncate mt-0.5">
-                          {order.shopName} · {order.pickupRackNumber || 'Hostel Drop'}
+                          {order.shopName} · {order.deliveryMethod === 'quick_commerce' ? 'Quick Commerce' : 'Counter Pickup'}
                         </div>
                       </div>
                     </div>

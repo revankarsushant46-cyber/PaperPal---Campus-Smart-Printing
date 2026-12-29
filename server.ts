@@ -7,6 +7,7 @@ import { GoogleGenAI, Type } from '@google/genai';
 import { createOtpService, normalizeOtpTarget } from './server/otpService.ts';
 import { createAccountStore, SESSION_TTL_MS } from './server/accountStore.ts';
 import crypto from 'node:crypto';
+import { EventEmitter } from 'node:events';
 import {
   getActiveEmailProvider,
   getConfiguredEmailProviders,
@@ -198,98 +199,18 @@ function redactOrderForShop(order: any): any {
   };
 }
 
-let demoOrders: any[] = IS_STRICT_PROD
-  ? []
-  : [
-      {
-        id: 'ord-101',
-        orderNumber: 'PP-8492',
-        shopId: 'shop-1',
-        shopName: 'Jumbo Xerox (RVCE Main Gate)',
-        shopAddress: 'Main Gate, RVCE Main Rd, Mailasandra, Bengaluru 560059',
-        userEmail: 'student@campus.demo',
-        userName: 'Alex Verma',
-        isDemoOrder: true,
-        file: {
-          id: 'doc-sample-1',
-          name: 'DSP_Lab_Report_Final.pdf',
-          size: '2.8 MB',
-          fileType: 'application/pdf',
-          pageCount: 16,
-          rotation: 0,
-          croppedBorders: false,
-          excludedPages: [],
-        },
-        preferences: {
-          printType: 'bw',
-          format: 'A4',
-          binding: 'staple',
-          copies: 1,
-          pageCount: 16,
-          isBulkMode: false,
-          isSensitive: false,
-        },
-        deliveryMethod: 'pickup',
-        deliveryFee: 0,
-        subtotal: 24.0,
-        bulkDiscount: 0,
-        totalAmount: 24.0,
-        status: 'printing',
-        pickupRackNumber: 'Rack #04',
-        privacyEnvelope: false,
-        collectionOtp: '',
-        cashClearOtp: '3842',
-        escrowStatus: 'held',
-        createdAt: new Date(Date.now() - 6 * 60 * 1000).toISOString(),
-        estimatedReadyTime: 'In 3 mins',
-        upiTransactionId: 'ESCROW-98234871920',
-        canCancel: false,
-      },
-      {
-        id: 'ord-102',
-        orderNumber: 'PP-8493',
-        shopId: 'shop-1',
-        shopName: 'Jumbo Xerox (RVCE Main Gate)',
-        shopAddress: 'Main Gate, RVCE Main Rd, Mailasandra, Bengaluru 560059',
-        userEmail: 'priya.sharma@campus.demo',
-        userName: 'Priya Sharma',
-        isDemoOrder: true,
-        file: {
-          id: 'doc-sample-2',
-          name: 'Aadhar_Card_and_Resume_Confidential.pdf',
-          size: '1.2 MB',
-          fileType: 'application/pdf',
-          pageCount: 3,
-          rotation: 0,
-          croppedBorders: true,
-          excludedPages: [],
-        },
-        preferences: {
-          printType: 'bw',
-          format: 'A4',
-          binding: 'none',
-          copies: 1,
-          pageCount: 3,
-          isBulkMode: false,
-          isSensitive: true,
-        },
-        deliveryMethod: 'pickup',
-        deliveryFee: 0,
-        subtotal: 4.5,
-        bulkDiscount: 0,
-        totalAmount: 4.5,
-        status: 'ready',
-        pickupRackNumber: 'Vault Tray #02',
-        privacyEnvelope: true,
-        collectionOtp: '4829',
-        cashClearOtp: '9104',
-        escrowStatus: 'held',
-        createdAt: new Date(Date.now() - 18 * 60 * 1000).toISOString(),
-        estimatedReadyTime: 'Ready for Collection',
-        upiTransactionId: 'ESCROW-77192038192',
-        canCancel: false,
-      },
-    ];
+// Live order update emitter for streaming status changes directly to the student UI
+const orderEvents = new EventEmitter();
+orderEvents.setMaxListeners(100);
+
+function emitOrderUpdate(order: any): void {
+  if (!order?.id) return;
+  orderEvents.emit(`order:${order.id}`, redactOrderForShop(order));
+}
+
+// Dev demo dashboard intentionally starts EMPTY — only newly placed demo-student orders appear here.
+// Public Demo Shop OS stays isolated on the client with static sample orders.
+let demoOrders: any[] = [];
 
 let realOrders: any[] = [];
 
@@ -747,7 +668,18 @@ app.get('/api/orders', (req: Request, res: Response) => {
       return res.json([]);
     }
     // Dev Demo Shop OS shows shared demo-student orders across devices (never real user accounts!).
-    return res.json(demoOrders.map(redactOrderForShop));
+    return res.json(
+      demoOrders.map((o) => {
+        const redacted = redactOrderForShop(o);
+        if (!IS_STRICT_PROD) {
+          return {
+            ...redacted,
+            devOtpHint: o.collectionOtp || undefined,
+          };
+        }
+        return redacted;
+      })
+    );
   }
 
   if (scope === 'shop' && shopId) {
@@ -764,9 +696,56 @@ app.get('/api/orders', (req: Request, res: Response) => {
   return res.json(demoOrders.map(redactOrderForShop));
 });
 
+// Single order status lookup (strictly redacted — never exposes private OTPs)
+app.get('/api/orders/:id', (req: Request, res: Response) => {
+  const { id } = req.params;
+  const found = findOrderRecord(id);
+  if (!found) {
+    return res.status(404).json({ error: 'Order not found' });
+  }
+  return res.json(redactOrderForShop(found.order));
+});
+
+// Server-Sent Events stream for instant Shop OS -> Student live updates (redacted)
+app.get('/api/orders/:id/stream', (req: Request, res: Response) => {
+  const { id } = req.params;
+  const found = findOrderRecord(id);
+
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders?.();
+
+  if (found) {
+    res.write(`data: ${JSON.stringify(redactOrderForShop(found.order))}\n\n`);
+  }
+
+  const listener = (payload: any) => {
+    try {
+      res.write(`data: ${JSON.stringify(payload)}\n\n`);
+    } catch {
+      // client closed
+    }
+  };
+
+  orderEvents.on(`order:${id}`, listener);
+  const keepAlive = setInterval(() => {
+    try {
+      res.write(': ping\n\n');
+    } catch {
+      clearInterval(keepAlive);
+    }
+  }, 20000);
+
+  req.on('close', () => {
+    clearInterval(keepAlive);
+    orderEvents.off(`order:${id}`, listener);
+  });
+});
+
 app.post('/api/orders', (req: Request, res: Response) => {
   const body = req.body || {};
-  const isDemoOrder = body.isDemoOrder === true;
+  const isDemoOrder = body.isDemoOrder === true || !IS_STRICT_PROD;
   const isSensitive = Boolean(body.privacyEnvelope || body.preferences?.isSensitive);
   const deliveryMethod = body.deliveryMethod === 'quick_commerce' ? 'quick_commerce' : 'pickup';
 
@@ -784,12 +763,14 @@ app.post('/api/orders', (req: Request, res: Response) => {
         ? body.orderNumber.trim()
         : `PP-${crypto.randomInt(1000, 10000)}`,
     createdAt: typeof body.createdAt === 'string' ? body.createdAt : new Date().toISOString(),
-    estimatedReadyTime: body.estimatedReadyTime || 'In 4 mins',
+    estimatedReadyTime: body.estimatedReadyTime || 'In ~4 mins',
     canCancel: true,
     isDemoOrder,
     privacyEnvelope: isSensitive,
     deliveryMethod,
     escrowStatus: body.escrowStatus || 'held',
+    masterPrintDone: false,
+    xeroxDone: false,
     collectionOtp,
     cashClearOtp,
     hasSensitiveOtp: isSensitive,
@@ -801,6 +782,8 @@ app.post('/api/orders', (req: Request, res: Response) => {
   } else {
     realOrders.unshift(newOrder);
   }
+
+  emitOrderUpdate(newOrder);
 
   // Return created order with its OTPs ONLY to the creating student's response.
   res.status(201).json(newOrder);
@@ -859,8 +842,44 @@ app.patch('/api/orders/:id', (req: Request, res: Response) => {
     updated.hasCashOtp = true;
   }
 
+  // Auto-advance bulk orders to `ready` once BOTH automated master print & manual xerox are completed
+  const isBulkSplit = Boolean(
+    updated.preferences?.isBulkMode &&
+      (updated.preferences?.bulkCopies || 0) > 0 &&
+      updated.preferences?.printType !== 'photo' &&
+      updated.preferences?.printType !== 'poster'
+  );
+  if (
+    isBulkSplit &&
+    updated.masterPrintDone === true &&
+    updated.xeroxDone === true &&
+    (updated.status === 'queued' || updated.status === 'printing')
+  ) {
+    updated.status = 'ready';
+    updated.canCancel = false;
+  }
+
+  // When order transitions from queued -> printing in dev/demo mode,
+  // auto-simulate the print timer (2.5s) to ready on the server so both Shop OS and Student reflect it in real time
+  if (safePatch.status === 'printing' && prev.status !== 'printing') {
+    updated.canCancel = false;
+    setTimeout(() => {
+      const cur = findOrderRecord(id);
+      if (cur && cur.order.status === 'printing') {
+        cur.order.masterPrintDone = true;
+        if (!isBulkSplit || cur.order.xeroxDone) {
+          cur.order.status = 'ready';
+          cur.order.canCancel = false;
+        }
+        applyAutoSettle24h(cur.order);
+        emitOrderUpdate(cur.order);
+      }
+    }, 2500);
+  }
+
   applyAutoSettle24h(updated);
   found.list[found.index] = updated;
+  emitOrderUpdate(updated);
 
   // Include cashClearOtp in response ONLY when the student explicitly requested cash payment setup
   if (safePatch.cashPaymentRequested === true && updated.cashClearOtp) {
@@ -893,17 +912,22 @@ app.post('/api/orders/:id/verify-otp', (req: Request, res: Response) => {
   }
 
   if (timingSafeEqualOtp(order.collectionOtp, enteredOtp)) {
-    order.status = 'ready';
-    order.otpVerifiedAt = new Date().toISOString();
+    const nowIso = new Date().toISOString();
+    order.status = 'delivered';
+    order.canCancel = false;
+    order.otpVerifiedAt = nowIso;
+    order.completedAt = order.completedAt || nowIso;
+    emitOrderUpdate(order);
     return res.json({
       success: true,
-      message: 'Sensitive OTP verified. Sealed envelope released for pickup.',
+      order: redactOrderForShop(order),
+      message: 'OTP verified! Sensitive order handed over and marked completed.',
     });
   }
 
   return res.status(400).json({
     success: false,
-    error: 'Incorrect 4-digit OTP. Ask the student to check their PaperPal app.',
+    error: 'Incorrect 4-digit OTP. Ask the customer or rider to check their PaperPal app.',
   });
 });
 
@@ -950,6 +974,7 @@ app.post('/api/orders/:id/clear-escrow-cash', (req: Request, res: Response) => {
       order.completedAt = order.completedAt || order.escrowClearedAt;
       order.canCancel = false;
     }
+    emitOrderUpdate(order);
     return res.json({
       success: true,
       order: redactOrderForShop(order),
@@ -1114,13 +1139,12 @@ app.get('/api/settlement-summary', (req: Request, res: Response) => {
   const isDemoSummary = scope === 'demo' || (!scope && !IS_STRICT_PROD);
 
   res.json({
-    totalConsolidated: isDemoSummary ? totalAmount + 4280.0 : totalAmount,
-    orderCount: isDemoSummary ? activePaidOrders.length + 38 : activePaidOrders.length,
+    totalConsolidated: totalAmount,
+    orderCount: activePaidOrders.length,
     pendingEscrow,
     nextPayoutCountdown: `${diffHours}h ${diffMins}m`,
-    payoutBank: isDemoSummary ? 'State Bank of India (Campus Branch)' : 'Linked UPI Escrow Account',
-    payoutAccountLast4: isDemoSummary ? '8812' : 'UPI',
-    zeroWaitRackFill: `${Math.min(12, activePaidOrders.filter((o) => o.status !== 'delivered').length)} / 12 Racks Occupied`,
+    payoutBank: isDemoSummary ? 'Demo Escrow Account' : 'Linked UPI Escrow Account',
+    payoutAccountLast4: 'UPI',
   });
 });
 

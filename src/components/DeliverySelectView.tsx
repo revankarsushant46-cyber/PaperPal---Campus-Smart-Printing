@@ -127,14 +127,14 @@ export const DeliverySelectView: React.FC<DeliverySelectViewProps> = ({
                 Zero-Wait Pickup (Walk / Ride to Shop)
               </h3>
               <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-                Skip the 8:45 AM xerox rush. Grab your printed envelope directly from your assigned numbered rack.
+                Skip the 8:45 AM xerox rush. Pick up your finished prints directly at the shop counter.
               </p>
             </div>
 
             <div className="pt-4 border-t border-slate-200/70 dark:border-slate-800 space-y-3">
               <div className="flex items-center justify-between text-sm bg-white dark:bg-slate-900 p-3 rounded-lg border border-slate-200 dark:border-slate-800">
-                <span className="text-slate-600 dark:text-slate-300">Assigned smart rack</span>
-                <span className="font-bold text-teal-700 dark:text-teal-400 tabular-nums">Rack #04</span>
+                <span className="text-slate-600 dark:text-slate-300">Pickup location</span>
+                <span className="font-bold text-teal-700 dark:text-teal-400">Shop Counter</span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -327,7 +327,7 @@ export const DeliverySelectView: React.FC<DeliverySelectViewProps> = ({
             </span>
             {selectedMethod === 'quick_commerce'
               ? 'Your prints are locked in a sealed security sleeve. Rider cannot open it; dynamic OTP handoff required at hostel.'
-              : 'Your documents will be sealed in a secure envelope in Rack #04. Show your dynamic 4-digit OTP to collect.'}
+              : 'Your documents will be sealed in a tamper-evident sleeve at the shop counter. Show your dynamic 4-digit OTP to collect.'}
           </div>
         </div>
       )}

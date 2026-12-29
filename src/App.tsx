@@ -724,6 +724,84 @@ export default function App() {
     };
   }, [authReady, authUser, activeUserOrderKey]);
 
+  // Real-time order status streaming from Shop OS (SSE + 3s fallback poll).
+  // Strictly merges ONLY redacted status/progress/escrow fields — NEVER overwrites local private OTPs.
+  useEffect(() => {
+    const orderId = activeOrder?.id;
+    const status = activeOrder?.status;
+    if (!orderId || status === 'delivered' || status === 'cancelled') return;
+
+    let closed = false;
+    let source: EventSource | null = null;
+
+    const applyServerPatch = (incoming: Partial<Order> | null | undefined) => {
+      if (closed || !incoming || incoming.id !== orderId) return;
+      const safePatch: Partial<Order> = {};
+      if (incoming.status) safePatch.status = incoming.status;
+      if (typeof incoming.masterPrintDone === 'boolean') safePatch.masterPrintDone = incoming.masterPrintDone;
+      if (typeof incoming.xeroxDone === 'boolean') safePatch.xeroxDone = incoming.xeroxDone;
+      if (incoming.escrowStatus) safePatch.escrowStatus = incoming.escrowStatus;
+      if (incoming.escrowClearedAt) safePatch.escrowClearedAt = incoming.escrowClearedAt;
+      if (incoming.completedAt) safePatch.completedAt = incoming.completedAt;
+      if (typeof incoming.canCancel === 'boolean') safePatch.canCancel = incoming.canCancel;
+      if (incoming.otpVerifiedAt) safePatch.otpVerifiedAt = incoming.otpVerifiedAt;
+      if (Object.keys(safePatch).length === 0) return;
+
+      setActiveOrder((prev) => {
+        if (!prev || prev.id !== orderId) return prev;
+        const changed = (Object.keys(safePatch) as (keyof Order)[]).some(
+          (k) => prev[k] !== safePatch[k]
+        );
+        if (!changed) return prev;
+        const merged = { ...prev, ...safePatch };
+        updateUserOrderLocal(activeUserOrderKey, orderId, safePatch);
+        return merged;
+      });
+      setRecentOrders((prev) => {
+        const idx = prev.findIndex((o) => o.id === orderId);
+        if (idx === -1) return prev;
+        const curr = prev[idx];
+        const changed = (Object.keys(safePatch) as (keyof Order)[]).some(
+          (k) => curr[k] !== safePatch[k]
+        );
+        if (!changed) return prev;
+        const next = [...prev];
+        next[idx] = { ...curr, ...safePatch };
+        return next;
+      });
+    };
+
+    if (typeof EventSource !== 'undefined') {
+      try {
+        source = new EventSource(`/api/orders/${encodeURIComponent(orderId)}/stream`);
+        source.onmessage = (event) => {
+          try {
+            const parsed = JSON.parse(event.data);
+            applyServerPatch(parsed);
+          } catch {
+            // Ignore malformed SSE event
+          }
+        };
+      } catch {
+        // Fall back to polling below
+      }
+    }
+
+    const pollInterval = window.setInterval(() => {
+      if (closed) return;
+      fetch(`/api/orders/${encodeURIComponent(orderId)}`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => applyServerPatch(data))
+        .catch(() => {});
+    }, 3000);
+
+    return () => {
+      closed = true;
+      source?.close();
+      window.clearInterval(pollInterval);
+    };
+  }, [activeOrder?.id, activeOrder?.status, activeUserOrderKey]);
+
   const triggerRoleTransition = (target: UserRole, openRegister = false) => {
     if (roleTimerRef.current) {
       window.clearTimeout(roleTimerRef.current);
@@ -745,6 +823,17 @@ export default function App() {
       setShowRegisterPage(false);
       setShowStudentSignIn(true);
       window.scrollTo({ top: 0, behavior: 'auto' });
+      return;
+    }
+    if (role === 'shop_owner' && !shopOwnerSession && IS_DEV_MODE) {
+      setShopOwnerSession({
+        name: 'Demo Shop Desk',
+        email: '',
+        shopId: RVCE_REAL_SHOPS[0].id,
+        isDemo: true,
+      });
+      setSelectedShop(RVCE_REAL_SHOPS[0]);
+      triggerRoleTransition('shop_owner', false);
       return;
     }
     const needsRegister = role === 'shop_owner' && !shopOwnerSession;
@@ -1572,6 +1661,7 @@ export default function App() {
             onBackToStudent={() => handleRoleChange('student')}
             onRequestLogout={() => setConfirmModal({ mode: 'logout', role: 'shop_owner' })}
             onRequestDeleteAccount={handleRequestDeleteShop}
+            onOrderUpdated={(orderId, patch) => handlePatchOrder(orderId, patch)}
           />
         ) : (
           /* Role View 2: Student Application Flows */
@@ -1788,7 +1878,11 @@ export default function App() {
                 onBack={() => setActiveScreen('upload')}
                 onGoHome={() => {
                   setPostPayStepOverride(undefined);
+                  if (activeOrder?.status === 'delivered' || activeOrder?.status === 'cancelled') {
+                    setActiveOrder(null);
+                  }
                   setActiveScreen('home');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
                 activeOrder={activeScreen === 'order_tracking' ? activeOrder : null}
                 bundleOrders={bundleOrders}

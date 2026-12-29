@@ -61,16 +61,14 @@ export const OrderStatusDock: React.FC<OrderStatusDockProps> = ({
                     Live Map
                   </span>
                 </>
-              ) : order.pickupRackNumber ? (
+              ) : (
                 <>
                   <span className="text-slate-600 hidden sm:inline">·</span>
                   <span className="text-[11px] font-medium text-emerald-300 hidden sm:inline">
-                    {order.pickupRackNumber.toLowerCase().includes('rack')
-                      ? order.pickupRackNumber
-                      : `Rack #${order.pickupRackNumber}`}
+                    Counter Pickup
                   </span>
                 </>
-              ) : null}
+              )}
             </div>
 
             <div className="text-xs text-slate-400 truncate flex items-center gap-1.5 mt-0.5">

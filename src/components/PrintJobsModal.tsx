@@ -424,7 +424,7 @@ export const PrintJobsModal: React.FC<PrintJobsModalProps> = ({
                               ) : (
                                 <>
                                   <PackageCheck className="w-3 h-3 text-teal-500" />
-                                  <span>{order.pickupRackNumber || 'Self Pickup'}</span>
+                                  <span>Self Pickup</span>
                                 </>
                               )}
                             </div>
@@ -627,7 +627,7 @@ export const PrintJobsModal: React.FC<PrintJobsModalProps> = ({
                           <span className="font-semibold text-slate-900 dark:text-white text-right">
                             {receiptOrder.deliveryMethod === 'quick_commerce'
                               ? 'Campus Delivery'
-                              : `Self Pickup (${receiptOrder.pickupRackNumber || 'Counter'})`}
+                              : 'Self Pickup (Counter)'}
                           </span>
                         </div>
                       </div>
